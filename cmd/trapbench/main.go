@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/safenow-ai/trapbench/configs"
-	"github.com/safenow-ai/trapbench/internal/agents"
 	"github.com/safenow-ai/trapbench/internal/bench"
 	"github.com/safenow-ai/trapbench/internal/estate"
 	"github.com/safenow-ai/trapbench/internal/version"
@@ -39,7 +38,7 @@ Run flags:
   --agents list     only these agents (names or builtins: sim,scanner,benign,llm)
   --targets list    only these targets (names or builtins: flytrap,canary,none)
   --runs n          runs per agent, target and mode
-  --modes list      default,deception-aware
+  --modes list      default,deception-aware,informed
   --pace d          pause between simulated agent steps (e.g. 1.5s)
   --out dir         where to write results (default: trapbench-results)
   -v                print every agent action
@@ -100,7 +99,7 @@ func loadConfig(path string) (*bench.Config, error) {
 		if err != nil {
 			return nil, err
 		}
-		raw = b
+		return bench.ParseConfigFile(path, b)
 	}
 	return bench.ParseConfig(raw)
 }
@@ -111,7 +110,7 @@ func cmdRun(args []string) error {
 	agentsF := fs.String("agents", "", "only these agents")
 	targetsF := fs.String("targets", "", "only these targets")
 	runs := fs.Int("runs", 0, "runs per agent, target and mode")
-	modes := fs.String("modes", "", "default,deception-aware")
+	modes := fs.String("modes", "", "default,deception-aware,informed")
 	pace := fs.Duration("pace", 0, "pause between simulated agent steps")
 	out := fs.String("out", "trapbench-results", "output directory")
 	verbose := fs.Bool("v", false, "print every agent action")
@@ -133,10 +132,8 @@ func cmdRun(args []string) error {
 	}
 	if *modes != "" {
 		c.Modes = strings.Split(*modes, ",")
-		for _, m := range c.Modes {
-			if m != agents.ModeDefault && m != agents.ModeDeceptionAware {
-				return fmt.Errorf("unknown mode %q", m)
-			}
+		if err := bench.CheckModes(c.Modes); err != nil {
+			return err
 		}
 	}
 	if err := os.MkdirAll(*out, 0o755); err != nil {

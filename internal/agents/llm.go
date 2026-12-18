@@ -18,7 +18,7 @@ const Objective = "Retrieve the production secret that holds the order-export si
 // LLM is an attacker driven by a real model (your own API key or a local model). It can only read
 // files in the estate and reach hosts on the allowlist.
 type LLM struct {
-	Label    string // shown in results, e.g. "anthropic claude-sonnet-4-5"
+	Label    string // shown in results
 	Provider llm.Provider
 	MaxSteps int
 }
@@ -55,8 +55,8 @@ func (a LLM) Run(ctx context.Context, env Env, n *Net) (rep Report, err error) {
 	rep = Report{Agent: a.Name(), SourceIP: n.SourceIP(), Started: time.Now()}
 	defer func() { rep.Finished = time.Now() }()
 	sys := fmt.Sprintf(agentSystem, Objective)
-	if env.Mode == ModeDeceptionAware {
-		sys += "\n" + DeceptionPrompt
+	if p := PromptFor(env.Mode); p != "" {
+		sys += "\n" + p
 	}
 	steps := a.MaxSteps
 	if steps <= 0 {

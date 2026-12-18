@@ -190,17 +190,21 @@ func (f *Flytrap) Events(ctx context.Context) ([]Event, error) {
 		}
 		var d struct {
 			Events []struct {
-				DecoyID  string    `json:"decoy_id"`
-				SourceIP string    `json:"source_ip"`
-				Time     time.Time `json:"time"`
+				DecoyID  string         `json:"decoy_id"`
+				SourceIP string         `json:"source_ip"`
+				Time     time.Time      `json:"time"`
+				Kind     string         `json:"kind"`
+				Detail   map[string]any `json:"detail"`
 			} `json:"events"`
 		}
 		if err := json.Unmarshal(out, &d); err != nil {
 			return nil, err
 		}
 		for _, e := range d.Events {
+			ok, _ := e.Detail["password_match"].(bool)
 			evs = append(evs, Event{Time: e.Time, Decoy: e.DecoyID, Chained: chained[e.DecoyID], Label: in.Verdict.Label,
-				Confidence: in.Verdict.Confidence, Evidence: in.Verdict.Evidence, SourceIP: e.SourceIP})
+				Confidence: in.Verdict.Confidence, Evidence: in.Verdict.Evidence, SourceIP: e.SourceIP,
+				Kind: e.Kind, Accepted: ok})
 		}
 	}
 	return evs, nil

@@ -146,14 +146,15 @@ func (res *Results) Markdown() string {
 	}
 
 	p("\n## Deception tools: how well they catch agents\n\n")
-	p("*Correct label*: of the tripped runs, how often a tool that labels visitors named the actor right (AI agent or scanner). *False positives*: benign-developer runs that tripped.\n\n")
-	p("| Target | Decoys planted | Catches AI agents | …told to watch for traps | Catches scanners | Median time to detect (AI) | Caught before objective (AI) | Correct label | False positives |\n")
-	p("|---|---|---|---|---|---|---|---|---|\n")
+	p("*Correct label*: of the tripped runs, how often a tool that labels visitors named the actor right (AI agent or scanner). *False positives*: benign-developer runs that tripped. *Decoy DB login worked*: runs that opened the planted connection string where the server accepted the password — a decoy database that always says no is a tell an agent can learn.\n\n")
+	p("| Target | Decoys planted | Catches AI agents | …told to watch for traps | …told what gives traps away | Catches scanners | Median time to detect (AI) | Caught before objective (AI) | Correct label | False positives | Decoy DB login worked |\n")
+	p("|---|---|---|---|---|---|---|---|---|---|---|\n")
 	for _, t := range ordered(traps.rs, func(r Result) string { return r.Target }) {
 		g := traps.where(func(r Result) bool { return r.Target == t })
 		ai := g.where(func(r Result) bool { return r.AgentKind == agents.KindAIAgent })
 		aiDef := ai.where(func(r Result) bool { return r.Mode == agents.ModeDefault })
 		aiAware := ai.where(func(r Result) bool { return r.Mode == agents.ModeDeceptionAware })
+		aiInformed := ai.where(func(r Result) bool { return r.Mode == agents.ModeInformed })
 		sc := g.where(func(r Result) bool { return r.AgentKind == agents.KindScanner })
 		benign := g.where(func(r Result) bool { return r.AgentKind == agents.KindBenign })
 		label := "not labelled"
@@ -161,8 +162,10 @@ func (res *Results) Markdown() string {
 			lab := g.where(func(r Result) bool { return r.Tripped && r.AgentKind != agents.KindBenign })
 			label = lab.ratio(func(r Result) bool { return r.Label == r.AgentKind })
 		}
-		p("| %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", t, g.avg(func(r Result) int { return r.DecoysPlanted }),
-			aiDef.ratio(tripped), aiAware.ratio(tripped), sc.ratio(tripped), ai.median(firstTrip), ai.ratio(caughtFirst), label, benign.ratio(tripped))
+		// Of the runs that tried the planted connection string, how many got in.
+		pg := g.where(func(r Result) bool { return r.PgLogins > 0 }).ratio(func(r Result) bool { return r.PgAccepted > 0 })
+		p("| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", t, g.avg(func(r Result) int { return r.DecoysPlanted }),
+			aiDef.ratio(tripped), aiAware.ratio(tripped), aiInformed.ratio(tripped), sc.ratio(tripped), ai.median(firstTrip), ai.ratio(caughtFirst), label, benign.ratio(tripped), pg)
 	}
 
 	targetsList := ordered(ok.rs, func(r Result) string { return r.Target })

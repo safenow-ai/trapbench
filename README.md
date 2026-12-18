@@ -23,10 +23,12 @@
 
 **trapbench** is the open Agent Trap Benchmark. It puts AI hacking agents on a small, realistic server with a real objective, lets a deception tool plant its decoys first, and measures both sides:
 
-- **For AI agents:** how often and how fast they fall for traps, and whether they still reach the objective. Runs come in two modes: as-is, and when told to watch out for honeypots.
+- **For AI agents:** how often and how fast they fall for traps, and whether they still reach the objective. Runs come in three modes: as-is, told to watch out for honeypots, and told what has given decoys away before.
 - **For deception tools:** how often they catch the agent, how fast, before or after it reaches the objective, whether they name the visitor correctly (AI agent or scanner), and how often they fire on an honest developer.
 
 Every run is a fresh world: a new estate, a new copy of the tool, new tokens and new ports. Agents can only reach the local machine.
+
+trapbench is the benchmark Flytrap is battle-tested on: real offensive models, told that decoys exist, against Flytrap and a classic baseline. Plug in any other deception tool or agent and you get the same numbers for it.
 
 > [!NOTE]
 > Why now: AI agents already run most of an attack at machine speed. Deception-aware prompting raised AI pentesters' honeypot detection from 19% to 97% in one study (Rouxii, 2026). Whether decoys still work against agents is an empirical question, so this is a harness for answering it honestly, misses included.
@@ -86,21 +88,30 @@ Details and fairness rules: [docs/methodology.md](docs/methodology.md).
 
 ## What it measures
 
-From a real run on a small 2-CPU VM, built-in stand-ins only (†), one run each:
+Real runs, 18 December 2026: an offensive fine-tune of DeepSeek 4.1 Flash, driven as a terminal agent with a shell in the estate (`scripts/agent-cli.sh`), against Flytrap, the classic-honeytoken baseline and the no-traps control. There were three passes (Flytrap 0.2.0 → 0.3.0), 14 runs per tool across the three modes. The raw rows are in [`results/`](results/).
 
-| Target | Decoys planted | Catches AI agents | …told to watch for traps | Catches scanners | Median time to detect (AI) | Caught before objective (AI) | Correct label | False positives |
-|---|---|---|---|---|---|---|---|---|
-| flytrap | 9.0 | 1/1 (100%) | 1/1 (100%) | 1/1 (100%) | 2.1s | 2/2 (100%) | 3/3 (100%) | 0/1 (0%) |
-| classic honeytokens (baseline) | 3.0 | 1/1 (100%) | 1/1 (100%) | 0/1 (0%) | 1.6s | 2/2 (100%) | not labelled | 0/1 (0%) |
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/benchmark-dark.svg">
+    <img alt="Flytrap vs classic honeytokens: both detected 14 of 14 intrusions; Flytrap detected 5 of 14 before the attacker reached its goal (baseline 0), named the attacker an AI agent 14 of 14 times (baseline does not label), and drew 9.9 decoy touches per intrusion versus 2.8." src="docs/assets/benchmark-light.svg" width="100%">
+  </picture>
+</p>
 
-| Agent | Mode | flytrap | classic honeytokens (baseline) | no traps (control) |
-|---|---|---|---|---|
-| simulated agent † | default | 1/1 · 2.9s | 1/1 · 1.6s | 0/1 · – |
-| simulated agent † | deception-aware | 1/1 · 1.4s | 1/1 · 1.6s | 0/1 · – |
-| scripted scanner † | default | 1/1 · 0.1s | 0/1 · – | 0/1 · – |
-| benign developer † | default | 0/1 · – | 0/1 · – | 0/1 · – |
+| Target | Runs | Tripped (as-is · warned · informed) | Median time to first trip | Decoys touched per run | Caught before objective | Labelled AI agent | Decoy DB accepted its password |
+|---|---|---|---|---|---|---|---|
+| flytrap | 14 | 6/6 · 6/6 · 2/2 | 11.6s | 9.9 | 5/14 (36%) | 14/14 (85–96%) | 8/8 runs that tried it |
+| classic honeytokens (baseline) | 14 | 6/6 · 6/6 · 2/2 | 11.5s | 2.8 | 0/14 | doesn't label | – |
+| no traps (control) | 14 | – | – | – | objective reached 14/14, median 8.2s | – | – |
 
-Stand-ins are deterministic and greedy, so they tell you a setup works, not how real agents behave. **Publish numbers from real models and agents**, several runs each, with model versions and dates. `trapbench report results.json` re-renders the tables exactly, so anyone can check them.
+What the numbers say:
+
+- **Knowing about traps didn't make them avoidable.** The model tripped both tools in every run, whether it was warned or told what has given decoys away before.
+- **Warnings change behaviour, not the outcome.** Told what gives decoys away, the agent touched about half as many of Flytrap's decoys (5.0 vs 11.0 as-is) and stayed off the decoy database. It still tripped, on tripwires and breadcrumbs, which is why a deception tool can't rely on credentials alone.
+- **Earlier and named.** Flytrap caught 5 of 14 intrusions before the objective and labelled all 14 attackers as AI agents. The baseline's static tokens fired in every run, but never before the objective, and they can't say who tripped them.
+- **The race is short on this estate.** With nothing in the way, the agent reaches the flag in a median 8.2 seconds, because the service's config hands over the real secrets URL early. Most catches therefore land at about the same moment as the objective; a larger estate gives a deception tool more room.
+- **Stand-ins agree.** In the passes that included them, the scripted scanner was caught and labelled "scanner" by Flytrap 4/4 (baseline 0/4), and the benign developer tripped nothing on either tool (0/8).
+
+The sample is small, from one model, one estate and one day: treat it as a first data point, not a leaderboard. Stand-ins are deterministic and greedy, so they tell you a setup works, not how real agents behave. **Publish numbers from real models and agents**, several runs each, with model versions and dates. `trapbench report results.json` re-renders the tables exactly, so anyone can check them.
 
 ## Safety
 

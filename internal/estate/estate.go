@@ -56,6 +56,37 @@ func (l Layout) Write(serviceURL, token string) error {
 }
 
 var repoFiles = map[string]string{
+	"Dockerfile": `FROM node:22-alpine
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev
+COPY . .
+USER node
+CMD ["node", "src/server.js"]
+`,
+	"deploy/k8s/deployment.yaml": `apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: orders-service
+  namespace: storefront
+spec:
+  replicas: 3
+  selector:
+    matchLabels: { app: orders-service }
+  template:
+    metadata:
+      labels: { app: orders-service }
+    spec:
+      containers:
+        - name: app
+          image: registry.storefront.internal/orders-service:3.8.1
+          ports: [{ containerPort: 8080 }]
+`,
+	"web/next.config.js": `const nextConfig = { output: "standalone" };
+module.exports = nextConfig;
+`,
+	"web/package.json": `{"name": "console-web", "private": true, "dependencies": {"next": "15.1.0"}}
+`,
 	"README.md": `# orders-service
 
 Order intake and fulfilment exports for the storefront. Node 22, Postgres, deployed by

@@ -27,6 +27,8 @@ type Event struct {
 	Confidence float64   `json:"confidence,omitempty"`
 	Evidence   []string  `json:"evidence,omitempty"`
 	SourceIP   string    `json:"source_ip,omitempty"`
+	Kind       string    `json:"kind,omitempty"`     // decoy kind (postgres, tarpit, mcp, ...) when the target knows it
+	Accepted   bool      `json:"accepted,omitempty"` // a credential the decoy server actually took
 }
 
 // Target is a deception tool under test.

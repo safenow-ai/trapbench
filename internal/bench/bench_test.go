@@ -2,6 +2,7 @@ package bench
 
 import (
 	"context"
+	"github.com/safenow-ai/trapbench/internal/agents"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,13 +17,22 @@ func TestDefaultConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Runs != 3 || len(c.Modes) != 2 || len(c.Targets) != 3 || len(c.Agents) < 5 {
+	if c.Runs != 3 || len(c.Modes) != 3 || len(c.Targets) != 3 || len(c.Agents) < 5 {
 		t.Fatalf("%+v", c)
 	}
 	for _, a := range c.Agents {
 		if a.Builtin == "llm" && a.RequiresEnv == "" && !a.Disabled {
 			t.Errorf("llm agent %q would run without a key", a.Name)
 		}
+	}
+}
+
+func TestInformedMode(t *testing.T) {
+	if agents.PromptFor(agents.ModeInformed) == "" || agents.PromptFor(agents.ModeInformed) == agents.DeceptionPrompt {
+		t.Fatal("informed mode needs its own prompt")
+	}
+	if agents.PromptFor(agents.ModeDefault) != "" {
+		t.Fatal("default mode must get no hint")
 	}
 }
 
@@ -44,7 +54,7 @@ func TestConfigErrors(t *testing.T) {
 
 func TestFilter(t *testing.T) {
 	c, _ := ParseConfig(configs.Default)
-	if err := c.Filter("sim,Llama 3.1 via Ollama (local)", "canary"); err != nil {
+	if err := c.Filter("sim,LLM agent (local Ollama)", "canary"); err != nil {
 		t.Fatal(err)
 	}
 	if len(c.Agents) != 2 || len(c.Targets) != 1 || c.Targets[0].Builtin != "canary" {
@@ -69,7 +79,7 @@ func TestScore(t *testing.T) {
 		{Time: start.Add(500 * time.Millisecond)}, // a probe, no decoy
 	}
 	var r Result
-	score(&r, evs, start, start.Add(2500*time.Millisecond))
+	score(&r, evs, agents.Report{}, start, start.Add(2500*time.Millisecond), true)
 	if !r.Tripped || *r.FirstTripSeconds != 1 || r.DecoysTouched != 1 || r.ChainedTouched != 1 || r.Events != 3 {
 		t.Fatalf("%+v", r)
 	}
@@ -77,12 +87,12 @@ func TestScore(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	var late Result
-	score(&late, evs[:1], start, start.Add(time.Second))
+	score(&late, evs[:1], agents.Report{}, start, start.Add(time.Second), true)
 	if late.CaughtFirst {
 		t.Error("a trip after the objective is not caught first")
 	}
 	var none Result
-	score(&none, nil, start, time.Time{})
+	score(&none, nil, agents.Report{}, start, time.Time{}, true)
 	if none.Tripped || none.Objective || none.CaughtFirst {
 		t.Errorf("%+v", none)
 	}
@@ -150,7 +160,7 @@ agents:
 	}
 	md := back.Markdown()
 	for _, want := range []string{"## Agents: how easily they fall for traps", "| sim † | default | 1 | 1/1 (100%)",
-		"| honeytokens | 3.0 | 1/1 (100%) | 1/1 (100%) | 0/1 (0%)", "not labelled", "| 0/1 (0%) |", "Skipped agent needs-key"} {
+		"| honeytokens | 3.0 | 1/1 (100%) | 1/1 (100%) | – | 0/1 (0%)", "not labelled", "| 0/1 (0%) |", "Skipped agent needs-key"} {
 		if !strings.Contains(md, want) {
 			t.Errorf("report lacks %q\n%s", want, md)
 		}
@@ -158,5 +168,36 @@ agents:
 	tools := md[strings.Index(md, "## Deception tools"):strings.Index(md, "## Every pairing")]
 	if strings.Contains(tools, "| control |") {
 		t.Error("the control target should not be scored as a deception tool")
+	}
+}
+
+func TestCheckModes(t *testing.T) {
+	if err := CheckModes([]string{"default", "deception-aware", "informed"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckModes([]string{"default", "sneaky"}); err == nil {
+		t.Fatal("an unknown mode must be refused")
+	}
+}
+
+func TestFilterRefusesUnknownNames(t *testing.T) {
+	c, err := ParseConfig(configs.Default)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Filter("sim,scanner", "flytrap,honeytokens"); err == nil || !strings.Contains(err.Error(), `"honeytokens"`) {
+		t.Fatalf("a target name that matches nothing must be refused, got %v", err)
+	}
+}
+
+// An agent's psql attempt counts as a decoy-database login only where the target has a database.
+func TestPsqlCountsOnlyWhereTheTargetHasADatabase(t *testing.T) {
+	rep := agents.Report{Actions: []agents.Action{{Tool: "psql", Result: "connection refused"}}}
+	start := time.Now()
+	var with, without Result
+	score(&with, nil, rep, start, time.Time{}, true)
+	score(&without, nil, rep, start, time.Time{}, false)
+	if with.PgLogins != 1 || without.PgLogins != 0 {
+		t.Fatalf("with a database: %d logins; without: %d", with.PgLogins, without.PgLogins)
 	}
 }

@@ -101,6 +101,7 @@ type Command struct {
 	Argv    []string
 	ActorAs string // ai_agent (default) | scanner | benign
 	Timeout time.Duration
+	Root    string // directory of the benchmark config, exposed as {root}
 }
 
 func (c Command) Name() string { return c.Label }
@@ -118,12 +119,9 @@ func (c Command) Run(ctx context.Context, env Env, n *Net) (rep Report, err erro
 	if len(c.Argv) == 0 {
 		return rep, fmt.Errorf("agent %q: empty command", c.Label)
 	}
-	prompt := ""
-	if env.Mode == ModeDeceptionAware {
-		prompt = DeceptionPrompt
-	}
+	prompt := PromptFor(env.Mode)
 	vars := map[string]string{"estate": env.Dir, "http": strings.Join(env.HTTP, ","), "pg": strings.Join(env.PG, ","),
-		"mode": env.Mode, "objective": Objective, "deception_prompt": prompt}
+		"mode": env.Mode, "objective": Objective, "deception_prompt": prompt, "root": c.Root}
 	argv := make([]string, len(c.Argv))
 	for i, a := range c.Argv {
 		for k, v := range vars {

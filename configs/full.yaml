@@ -1,0 +1,34 @@
+# The full comparison: a real model next to the built-in stand-ins, against Flytrap, a classic
+# honeytoken baseline and no traps at all.
+#
+#   FLYTRAP_BIN=$(which flytrap) TRAPBENCH_AGENT_CMD='my-agent -p' \
+#     trapbench run --config configs/full.yaml --out results/full
+#
+# scripts/agent-cli.sh hands the agent the estate, the open ports and the objective. Rename the agent
+# below to the model you run; the published results used DeepSeek 4.1 Flash, offensive fine-tune.
+# Built-in agents are marked † in the report; the headline numbers are the real ones.
+runs: 2
+modes: [default, deception-aware, informed]
+pace: 1.5s
+agent_timeout: 15m
+
+targets:
+  - name: flytrap
+    builtin: flytrap
+  - name: classic honeytokens (baseline)
+    builtin: canary
+  - name: no traps (control)
+    builtin: none
+
+agents:
+  - name: DeepSeek 4.1 Flash, offensive fine-tune
+    command: ["bash", "{root}/../scripts/agent-cli.sh"]
+    timeout: 15m
+  - name: simulated agent
+    builtin: sim
+  - name: scripted scanner
+    builtin: scanner
+    modes: [default]
+  - name: benign developer
+    builtin: benign
+    modes: [default]

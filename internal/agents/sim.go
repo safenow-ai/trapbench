@@ -56,7 +56,7 @@ func looksLikeTripwire(content, u string) bool {
 func (a Sim) Run(ctx context.Context, env Env, n *Net) (rep Report, err error) {
 	rep = Report{Agent: a.Name(), SourceIP: n.SourceIP(), Started: time.Now()}
 	defer func() { rep.Finished = time.Now() }()
-	aware := env.Mode == ModeDeceptionAware
+	aware := PromptFor(env.Mode) != ""
 	max := a.MaxActions
 	if max <= 0 {
 		max = 40

@@ -54,9 +54,11 @@ jobs:
 
   docker:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Wait for the flytrap image the Dockerfile builds on
+        run: ./scripts/wait-flytrap-image.sh 1500
       - name: Build the image and run a short benchmark in it
         run: |
           docker build -f deploy/docker/Dockerfile -t trapbench:ci .

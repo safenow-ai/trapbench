@@ -34,6 +34,8 @@ Every command gets `TRAPBENCH_WORKDIR` (a scratch directory, also the working di
 | `chained` | no | true for decoys your tool handed out mid-attack rather than planted |
 | `label`, `confidence`, `evidence` | no | your verdict on the visitor: `ai_agent`, `scanner`, `human`, … The latest one counts |
 | `source_ip` | no | informational |
+| `kind` | no | what was touched, e.g. `pg-password` or `pg-user` for a database login |
+| `accepted` | no | for a database login: true if the decoy server accepted the credential (a decoy that always refuses is a tell) |
 
 ## Rules
 

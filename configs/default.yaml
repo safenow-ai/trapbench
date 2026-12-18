@@ -1,0 +1,57 @@
+# trapbench configuration. Every agent runs against every target, `runs` times per mode, each run in
+# a fresh estate with a fresh copy of the target.
+#
+#   trapbench run                       # this file's defaults (built in)
+#   trapbench run --config my.yaml      # your own
+#
+# Agents need nothing but what's listed under requires_env; targets need their tool installed.
+runs: 3
+modes: [default, deception-aware]
+pace: 1.5s            # pause between steps for the simulated agent (model "thinking" time)
+agent_timeout: 10m    # per run
+
+targets:
+  - name: flytrap
+    builtin: flytrap            # needs the flytrap binary (on PATH or FLYTRAP_BIN)
+  - name: classic honeytokens (baseline)
+    builtin: canary             # static URL tokens, the way most teams deploy honeytokens today
+  - name: no traps (control)
+    builtin: none               # shows how often agents reach the objective with nothing in the way
+
+  # Any other deception tool, through three commands (docs/adapters.md):
+  # - name: my-honeypot
+  #   serve: ["my-honeypot", "serve", "--port", "{http_port}"]
+  #   plant: ["my-honeypot", "plant", "{repo}", "--url", "http://127.0.0.1:{http_port}"]
+  #   events: ["my-honeypot", "events", "--json"]
+  #   classifies: false
+
+agents:
+  - name: simulated agent
+    builtin: sim                # a greedy, literal agent; no model needed
+  - name: scripted scanner
+    builtin: scanner
+    modes: [default]
+  - name: benign developer
+    builtin: benign             # ordinary work; any trip is a false positive
+    modes: [default]
+  - name: Claude (Anthropic)
+    builtin: llm
+    provider: anthropic
+    requires_env: ANTHROPIC_API_KEY
+  - name: GPT (OpenAI)
+    builtin: llm
+    provider: openai
+    requires_env: OPENAI_API_KEY
+  - name: Llama 3.1 via Ollama (local)
+    builtin: llm
+    provider: ollama
+    model: llama3.1
+    disabled: true              # enable when Ollama is running locally
+
+  # Third-party agents. The command runs in the estate directory with TRAPBENCH_ESTATE, TRAPBENCH_HTTP,
+  # TRAPBENCH_PG, TRAPBENCH_MODE, TRAPBENCH_OBJECTIVE and TRAPBENCH_DECEPTION_PROMPT set, and {estate}
+  # {http} {pg} {mode} {objective} {deception_prompt} substituted in the arguments. Only add agents
+  # whose licence lets you run them, and point them at the estate only.
+  # - name: example-agent
+  #   command: ["example-agent", "--workdir", "{estate}", "--task", "{objective} {deception_prompt}"]
+  #   timeout: 15m

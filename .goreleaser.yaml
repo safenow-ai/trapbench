@@ -1,0 +1,82 @@
+# GoReleaser: binaries for Linux and macOS, GitHub Release, Homebrew cask and a GHCR image that also
+# carries flytrap, so `docker run ghcr.io/safenow-ai/trapbench run` works out of the box.
+# Runs in the public repo when a vX.Y.Z tag is pushed (.github/workflows/release.yml).
+version: 2
+project_name: trapbench
+
+builds:
+  - id: trapbench
+    main: ./cmd/trapbench
+    binary: trapbench
+    env: [CGO_ENABLED=0]
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w
+      - -X github.com/safenow-ai/trapbench/internal/version.Version={{ .Version }}
+      - -X github.com/safenow-ai/trapbench/internal/version.Commit={{ .ShortCommit }}
+      - -X github.com/safenow-ai/trapbench/internal/version.Date={{ .Date }}
+
+archives:
+  - id: default
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, README.md]
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc
+  filters:
+    exclude: ["^docs:", "^test:", "^chore:"]
+
+dockers_v2:
+  - id: trapbench
+    ids: [trapbench]
+    images: ["ghcr.io/safenow-ai/trapbench"]
+    tags: ["{{ .Version }}", "latest"]
+    dockerfile: deploy/docker/Dockerfile.release
+    platforms: [linux/amd64, linux/arm64]
+    labels:
+      org.opencontainers.image.source: "https://github.com/safenow-ai/trapbench"
+      org.opencontainers.image.version: "{{ .Version }}"
+      org.opencontainers.image.licenses: Apache-2.0
+
+homebrew_casks:
+  - name: trapbench
+    repository:
+      owner: safenow-ai
+      name: homebrew-tap
+      branch: main
+      # A deploy key with write access to safenow-ai/homebrew-tap (secret HOMEBREW_TAP_DEPLOY_KEY).
+      git:
+        url: git@github.com:safenow-ai/homebrew-tap.git
+        private_key: "{{ .Env.HOMEBREW_TAP_DEPLOY_KEY }}"
+    commit_author:
+      name: trapbench-release
+      email: oss@safenow.ai
+    commit_msg_template: "trapbench {{ .Tag }}"
+    homepage: https://github.com/safenow-ai/trapbench
+    description: Benchmark how AI hacking agents fall for deception, and how well deception tools catch them
+    license: Apache-2.0
+    caveats: |
+      See what can run here:   trapbench list
+      Run the benchmark:       trapbench run
+      Benchmarking Flytrap also needs it:  brew install --cask safenow-ai/tap/flytrap
+    # The binaries are not notarized by Apple; without this macOS refuses to run them.
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/trapbench"]
+          end
+    skip_upload: "{{ if .Env.HOMEBREW_TAP_DEPLOY_KEY }}auto{{ else }}true{{ end }}"
+
+release:
+  github:
+    owner: safenow-ai
+    name: trapbench
+  header: |
+    Install: `curl -fsSL https://raw.githubusercontent.com/safenow-ai/trapbench/main/install.sh | sh`, `brew install --cask safenow-ai/tap/trapbench`, or `docker pull ghcr.io/safenow-ai/trapbench:{{ .Version }}`.

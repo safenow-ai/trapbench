@@ -1,0 +1,32 @@
+name: Add a deception tool or agent
+description: Propose a target adapter (a deception tool) or an agent config to benchmark.
+labels: [adapter]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What would you like to add?
+      options: [Deception tool (target adapter), AI agent, Scanner, Estate]
+    validations:
+      required: true
+  - type: input
+    id: project
+    attributes:
+      label: Project and link
+      placeholder: Beelzebub, https://github.com/...
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How it would run
+      description: For tools, how it plants decoys and reports touches. For agents, how it's started and pointed at a target.
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: Rules
+      options:
+        - label: Its licence allows running it in a local benchmark
+          required: true
+        - label: It can be confined to the local machine
+          required: true

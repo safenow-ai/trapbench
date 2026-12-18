@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="360" viewBox="0 0 1280 360" role="img" aria-label="trapbench: how fast do AI hacking agents fall for traps?">
+  <title>trapbench</title>
+  <defs><linearGradient id="bar" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#116329"/><stop offset="1" stop-color="#2da44e"/></linearGradient></defs>
+  <rect x="0.5" y="0.5" width="1279" height="359" rx="20" fill="#ffffff" stroke="#d1d9e0"/>
+  <rect x="130.0" y="70.0" width="220.0" height="220.0" rx="48.4" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1.8"/><rect x="165.2" y="209.9" width="23.2" height="44.9" rx="5.1" fill="url(#bar)"/><rect x="207.3" y="177.0" width="23.2" height="77.8" rx="5.1" fill="url(#bar)"/><rect x="249.5" y="195.0" width="23.2" height="59.8" rx="5.1" fill="url(#bar)"/><rect x="291.6" y="150.1" width="23.2" height="104.7" rx="5.1" fill="url(#bar)"/><line x1="149.4" y1="173.4" x2="330.6" y2="173.4" stroke="#cf222e" stroke-width="6.2" stroke-dasharray="13.2 8.8" stroke-linecap="round"/><g transform="translate(176.8 191.8)">
+      <line x1="0" y1="-14.5" x2="0" y2="-24.2" stroke="#bc4c00" stroke-width="3.9" stroke-linecap="round"/>
+      <circle cx="0" cy="-26.1" r="4.4" fill="#bc4c00"/>
+      <rect x="-20.6" y="-15.0" width="41.1" height="31.5" rx="8.5" fill="#bc4c00"/>
+      <circle cx="-8.7" cy="0.0" r="4.8" fill="#ffffff"/>
+      <circle cx="8.7" cy="0.0" r="4.8" fill="#ffffff"/>
+    </g>
+  <text x="430" y="166" font-family="Inter, ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="104" font-weight="800" letter-spacing="-3" fill="#1f2328">trapbench</text>
+  <text x="436" y="218" font-family="Inter, ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="31" font-weight="500" fill="#59636e">How fast do AI hacking agents <tspan fill="#1a7f37" font-weight="700">fall for traps?</tspan></text>
+  <g font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="16" fill="#59636e"><rect x="436" y="250" width="174" height="40" rx="20" fill="#f6f8fa" stroke="#d1d9e0"/><text x="451" y="276" textLength="144" lengthAdjust="spacingAndGlyphs">$ trapbench run</text><rect x="624" y="250" width="299" height="40" rx="20" fill="#f6f8fa" stroke="#d1d9e0"/><text x="639" y="276" textLength="269" lengthAdjust="spacingAndGlyphs">AI agents vs deception tools</text><rect x="937" y="250" width="222" height="40" rx="20" fill="#f6f8fa" stroke="#d1d9e0"/><text x="952" y="276" textLength="192" lengthAdjust="spacingAndGlyphs"><tspan fill="#cf222e">●</tspan> tripped after 2.1s</text></g>
+</svg>

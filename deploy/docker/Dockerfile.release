@@ -1,0 +1,14 @@
+# Used by GoReleaser: the prebuilt trapbench binary plus flytrap from its published image, so the
+# default benchmark runs with nothing else installed.
+#   docker run --rm -v "$PWD/results:/results" ghcr.io/safenow-ai/trapbench
+ARG FLYTRAP_IMAGE=ghcr.io/safenow-ai/flytrap:0.1.0
+FROM ${FLYTRAP_IMAGE} AS flytrap
+
+FROM gcr.io/distroless/static-debian12:nonroot
+ARG TARGETPLATFORM
+COPY ${TARGETPLATFORM}/trapbench /usr/local/bin/trapbench
+COPY --from=flytrap /usr/local/bin/flytrap /usr/local/bin/flytrap
+WORKDIR /results
+USER nonroot
+ENTRYPOINT ["/usr/local/bin/trapbench"]
+CMD ["run", "--out", "/results"]

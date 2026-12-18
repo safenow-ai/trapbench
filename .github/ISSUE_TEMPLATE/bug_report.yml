@@ -1,0 +1,28 @@
+name: Bug report
+description: Something in trapbench doesn't work as documented.
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `trapbench version` (and `flytrap version` if relevant)
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Command and config
+      description: The `trapbench run` command and any config you used (remove API keys).
+      render: yaml
+  - type: textarea
+    id: logs
+    attributes:
+      label: Output
+      render: text

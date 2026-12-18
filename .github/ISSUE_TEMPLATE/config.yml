@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/safenow-ai/trapbench/security/advisories/new
+    about: Please report vulnerabilities privately, not as public issues.
+  - name: Share results or ask a question
+    url: https://github.com/safenow-ai/trapbench/discussions
+    about: Post your results.json, compare agents, or ask how to benchmark something.

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="trapbench logo">
+  <title>trapbench</title>
+  <defs><linearGradient id="bar" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#1f7a34"/><stop offset="1" stop-color="#56d364"/></linearGradient></defs>
+  <rect x="10.0" y="10.0" width="236.0" height="236.0" rx="51.9" fill="#161b22" stroke="#30363d" stroke-width="1.9"/><rect x="47.8" y="160.1" width="24.9" height="48.1" rx="5.5" fill="url(#bar)"/><rect x="93.0" y="124.8" width="24.9" height="83.4" rx="5.5" fill="url(#bar)"/><rect x="138.2" y="144.0" width="24.9" height="64.2" rx="5.5" fill="url(#bar)"/><rect x="183.4" y="95.9" width="24.9" height="112.3" rx="5.5" fill="url(#bar)"/><line x1="30.8" y1="120.9" x2="225.2" y2="120.9" stroke="#ff7b72" stroke-width="6.6" stroke-dasharray="14.2 9.4" stroke-linecap="round"/><g transform="translate(60.2 140.6)">
+      <line x1="0" y1="-15.6" x2="0" y2="-26.0" stroke="#ffa657" stroke-width="4.2" stroke-linecap="round"/>
+      <circle cx="0" cy="-28.0" r="4.7" fill="#ffa657"/>
+      <rect x="-22.1" y="-16.1" width="44.1" height="33.7" rx="9.1" fill="#ffa657"/>
+      <circle cx="-9.3" cy="0.0" r="5.2" fill="#0d1117"/>
+      <circle cx="9.3" cy="0.0" r="5.2" fill="#0d1117"/>
+    </g>
+</svg>

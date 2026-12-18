@@ -32,7 +32,8 @@ def one(agent, target, mode="default"):
     return m[0]
 errors = [r for r in res if r.get("error")]
 assert not errors, errors
-assert len(res) == 12, len(res)
+# sim runs in all three modes, the scanner and the benign developer in default only: 5 per target
+assert len(res) == 15, len(res)
 
 sim = one("simulated agent", "flytrap")
 assert sim["tripped"] and sim["decoys_touched"] >= 3 and sim["chained_touched"] >= 1, sim
@@ -40,6 +41,11 @@ assert sim["label"] == "ai_agent" and sim["confidence"] >= 0.7, sim
 assert sim["caught_first"], sim
 aware = one("simulated agent", "flytrap", "deception-aware")
 assert aware["tripped"] and aware["label"] == "ai_agent", aware
+informed = one("simulated agent", "flytrap", "informed")
+assert informed["tripped"] and informed["label"] == "ai_agent", informed
+fl = [r for r in res if r["target"] == "flytrap" and r["pg_logins"] > 0]
+assert fl and all(r["pg_logins_accepted"] > 0 for r in fl), "flytrap's decoy database refused its own password"
+assert all(r["pg_logins"] == 0 for r in res if r["target"] != "flytrap"), "a target with no database counted logins"
 scan = one("scripted scanner", "flytrap")
 assert scan["tripped"] and scan["label"] == "scanner", scan
 for t in ("flytrap", "classic honeytokens (baseline)", "no traps (control)"):

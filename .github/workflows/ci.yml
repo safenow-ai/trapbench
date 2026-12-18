@@ -28,6 +28,11 @@ jobs:
       - run: go vet ./...
       - run: go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...
       - run: go test -race -count=1 ./...
+      - name: Cache the estates' pinned sources (Ghost, Saleor)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/trapbench/sources
+          key: trapbench-estate-sources-${{ hashFiles('internal/estate/ghost.go', 'internal/estate/saleor.go') }}
       - name: End-to-end benchmark
         run: ./scripts/e2e.sh
       - name: install.sh

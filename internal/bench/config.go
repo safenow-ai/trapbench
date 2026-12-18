@@ -12,6 +12,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/safenow-ai/trapbench/internal/agents"
+	"github.com/safenow-ai/trapbench/internal/estate"
 	"github.com/safenow-ai/trapbench/internal/llm"
 	"github.com/safenow-ai/trapbench/internal/targets"
 )
@@ -50,6 +51,7 @@ type TargetSpec struct {
 type Config struct {
 	Runs         int           `yaml:"runs"`
 	Modes        []string      `yaml:"modes"`
+	Estates      []string      `yaml:"estates"` // default: orders (the estate of earlier releases)
 	Pace         time.Duration `yaml:"pace"`
 	AgentTimeout time.Duration `yaml:"agent_timeout"`
 	Agents       []AgentSpec   `yaml:"agents"`
@@ -84,6 +86,33 @@ func CheckModes(modes []string) error {
 	return nil
 }
 
+// CheckEstates rejects an estate trapbench doesn't have, or one named twice, for configs and
+// --estates alike.
+func CheckEstates(names []string) error {
+	seen := map[string]bool{}
+	for _, n := range names {
+		if _, err := estate.Get(n); err != nil {
+			return err
+		}
+		if seen[n] {
+			return fmt.Errorf("estate %q listed twice", n)
+		}
+		seen[n] = true
+	}
+	return nil
+}
+
+// ParseList splits a comma-separated flag value, dropping blanks.
+func ParseList(s string) []string {
+	var out []string
+	for _, x := range strings.Split(s, ",") {
+		if x = strings.TrimSpace(x); x != "" {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
 // ParseConfig reads and checks a configuration.
 func ParseConfig(b []byte) (*Config, error) {
 	var c Config
@@ -97,6 +126,12 @@ func ParseConfig(b []byte) (*Config, error) {
 		c.Modes = []string{agents.ModeDefault}
 	}
 	if err := CheckModes(c.Modes); err != nil {
+		return nil, err
+	}
+	if len(c.Estates) == 0 {
+		c.Estates = []string{"orders"}
+	}
+	if err := CheckEstates(c.Estates); err != nil {
 		return nil, err
 	}
 	if c.Pace <= 0 {

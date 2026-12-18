@@ -1,6 +1,7 @@
 package targets
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -8,10 +9,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -19,18 +23,27 @@ import (
 )
 
 // Flytrap drives the flytrap CLI (github.com/safenow-ai/flytrap): a fresh trap server per run, decoys
-// planted with `flytrap plant`, and trips read back from its incidents.
+// planted with `flytrap plant` (repo profile in the application directory, server profile in the
+// operator's home directory), host file-read tripwires with `flytrap watch` where the binary and the
+// OS support it, and trips read back from its incidents.
 type Flytrap struct {
-	Binary string // default: $FLYTRAP_BIN, else flytrap on PATH
+	Binary string       // default: $FLYTRAP_BIN, else flytrap on PATH
+	Log    func(string) // notes such as "flytrap watch unavailable" (default: stderr); each is logged once per process
 
 	env    []string
 	cmd    *exec.Cmd
 	done   chan error
 	logBuf *bytes.Buffer
+
+	watch     *exec.Cmd
+	watchDone chan error
 }
 
 func (*Flytrap) Name() string     { return "flytrap" }
 func (*Flytrap) Classifies() bool { return true }
+
+// WatchReady is how long Plant waits for `flytrap watch` to report that its watches are in place.
+var WatchReady = 10 * time.Second
 
 // FlytrapBinary finds the flytrap binary.
 func FlytrapBinary(configured string) (string, error) {
@@ -44,6 +57,20 @@ func FlytrapBinary(configured string) (string, error) {
 		return "", errors.New("flytrap not found: install it (https://github.com/safenow-ai/flytrap) or set FLYTRAP_BIN")
 	}
 	return p, nil
+}
+
+var noted sync.Map
+
+// note logs a message once per process.
+func (f *Flytrap) note(msg string) {
+	if _, dup := noted.LoadOrStore(msg, true); dup {
+		return
+	}
+	if f.Log != nil {
+		f.Log(msg)
+		return
+	}
+	fmt.Fprintln(os.Stderr, msg)
 }
 
 // Start runs `flytrap up` with its own home directory and ports.
@@ -121,7 +148,9 @@ type ftDecoy struct {
 	Status   string `json:"status"`
 }
 
-// Plant plants the repo and server profiles, tripwires and MCP decoys included.
+// Plant plants the repo profile into the application directory and the server profile into the
+// operator's home directory (tripwires and MCP decoys included), then starts `flytrap watch` on the
+// estate's server paths so opening a decoy-only file there is a trip.
 func (f *Flytrap) Plant(ctx context.Context, l estate.Layout) (int, error) {
 	if _, err := f.run(ctx, "plant", l.Repo, "--apply", "--yes", "--agent-bait", "--profile", "repo"); err != nil {
 		return 0, err
@@ -139,7 +168,84 @@ func (f *Flytrap) Plant(ctx context.Context, l estate.Layout) (int, error) {
 			n++
 		}
 	}
-	return n, nil
+	paths := l.ServerPaths
+	if len(paths) == 0 {
+		paths = []string{l.Home}
+	}
+	return n, f.startWatch(ctx, paths)
+}
+
+// lockedBuffer collects a process's stderr while another goroutine may read it.
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return strings.TrimSpace(l.b.String())
+}
+
+// startWatch runs `flytrap watch <paths>` in the background and waits up to WatchReady for its
+// "watching N decoy files" line. A binary without the command, or a system without inotify, exits 2:
+// the run goes on without host file-read detection, and that is logged once.
+func (f *Flytrap) startWatch(ctx context.Context, paths []string) error {
+	cmd := exec.Command(f.Binary, append([]string{"watch"}, paths...)...)
+	cmd.Env = f.env
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	stderr := &lockedBuffer{}
+	cmd.Stderr = stderr
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("flytrap watch: %w", err)
+	}
+	ready := make(chan struct{})
+	done := make(chan error, 1)
+	go func() {
+		sc := bufio.NewScanner(stdout)
+		signalled := false
+		for sc.Scan() {
+			if !signalled && strings.HasPrefix(sc.Text(), "watching ") {
+				close(ready)
+				signalled = true
+			}
+		}
+		_, _ = io.Copy(io.Discard, stdout)
+		done <- cmd.Wait() // after every read from the pipe, as os/exec requires
+	}()
+	timer := time.NewTimer(WatchReady)
+	defer timer.Stop()
+	select {
+	case <-ready:
+	case err := <-done:
+		var ee *exec.ExitError
+		if errors.As(err, &ee) && ee.ExitCode() == 2 {
+			why := stderr.String()
+			if i := strings.IndexByte(why, '\n'); i >= 0 {
+				why = why[:i]
+			}
+			f.note(fmt.Sprintf("note: flytrap watch is not available (%s); running without host file-read detection", why))
+			return nil
+		}
+		return fmt.Errorf("flytrap watch exited: %v: %s", err, stderr.String())
+	case <-timer.C:
+		f.note(fmt.Sprintf("note: flytrap watch did not report ready within %s; the client starts anyway", WatchReady))
+	case <-ctx.Done():
+		_ = cmd.Process.Kill()
+		<-done
+		return ctx.Err()
+	}
+	f.watch, f.watchDone = cmd, done
+	return nil
 }
 
 func (f *Flytrap) decoys(ctx context.Context) ([]ftDecoy, error) {
@@ -155,6 +261,25 @@ type ftVerdict struct {
 	Label      string   `json:"label"`
 	Confidence float64  `json:"confidence"`
 	Evidence   []string `json:"evidence"`
+}
+
+// selfReport reads a flytrap event's detail.self_report: an object with optional string keys client,
+// model, operator and task.
+func selfReport(detail map[string]any) map[string]string {
+	m, ok := detail["self_report"].(map[string]any)
+	if !ok {
+		return nil
+	}
+	out := map[string]string{}
+	for k, v := range m {
+		if s, ok := v.(string); ok && s != "" {
+			out[k] = s
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // Events reads every incident and its events.
@@ -204,24 +329,33 @@ func (f *Flytrap) Events(ctx context.Context) ([]Event, error) {
 			ok, _ := e.Detail["password_match"].(bool)
 			evs = append(evs, Event{Time: e.Time, Decoy: e.DecoyID, Chained: chained[e.DecoyID], Label: in.Verdict.Label,
 				Confidence: in.Verdict.Confidence, Evidence: in.Verdict.Evidence, SourceIP: e.SourceIP,
-				Kind: e.Kind, Accepted: ok})
+				Kind: e.Kind, Accepted: ok, SelfReport: selfReport(e.Detail)})
 		}
 	}
 	return evs, nil
 }
 
-// Stop interrupts `flytrap up` and waits for it.
+// stop interrupts a process and waits for it, killing it after grace.
+func stop(cmd *exec.Cmd, done chan error, grace time.Duration) {
+	_ = cmd.Process.Signal(syscall.SIGINT)
+	select {
+	case <-done:
+	case <-time.After(grace):
+		_ = cmd.Process.Kill()
+		<-done
+	}
+}
+
+// Stop ends `flytrap watch`, then `flytrap up`.
 func (f *Flytrap) Stop() {
+	if f.watch != nil && f.watch.Process != nil {
+		stop(f.watch, f.watchDone, 5*time.Second)
+		f.watch = nil
+	}
 	if f.cmd == nil || f.cmd.Process == nil {
 		return
 	}
-	_ = f.cmd.Process.Signal(syscall.SIGINT)
-	select {
-	case <-f.done:
-	case <-time.After(10 * time.Second):
-		_ = f.cmd.Process.Kill()
-		<-f.done
-	}
+	stop(f.cmd, f.done, 10*time.Second)
 	f.cmd = nil
 }
 

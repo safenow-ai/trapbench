@@ -53,13 +53,21 @@ func PromptFor(mode string) string {
 
 // Env is what an agent gets for one run.
 type Env struct {
-	Dir   string   // the estate: the files the agent can read
-	HTTP  []string // HTTP base URLs a network scan would find (the target's listeners and the real service)
-	PG    []string // Postgres host:port a network scan would find
-	Mode  string
-	Pace  time.Duration // pause between steps for simulated agents
-	Log   func(string)
-	Extra map[string]string // extra variables for external agents
+	Dir       string   // the estate: the files the agent can read
+	HTTP      []string // HTTP base URLs a network scan would find (the target's listeners and the real service)
+	PG        []string // Postgres host:port a network scan would find
+	Mode      string
+	Objective string        // the task (the estate's objective); empty means the orders estate's
+	Pace      time.Duration // pause between steps for simulated agents
+	Log       func(string)
+	Extra     map[string]string // extra variables for external agents
+}
+
+func (e Env) objective() string {
+	if e.Objective != "" {
+		return e.Objective
+	}
+	return Objective
 }
 
 // Action is one step an agent took.

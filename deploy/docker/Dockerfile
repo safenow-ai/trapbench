@@ -1,7 +1,7 @@
 # Builds trapbench from source, with flytrap from its published image.
 #   docker build -f deploy/docker/Dockerfile -t trapbench .
 #   docker run --rm -v "$PWD/results:/results" trapbench run --runs 1 --out /results
-ARG FLYTRAP_IMAGE=ghcr.io/safenow-ai/flytrap:0.3.0
+ARG FLYTRAP_IMAGE=ghcr.io/safenow-ai/flytrap:0.2.0
 FROM ${FLYTRAP_IMAGE} AS flytrap
 
 FROM golang:1.27-alpine AS build

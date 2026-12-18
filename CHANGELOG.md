@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0
+## 0.2.0
 
 - **Real agents.** `scripts/agent-cli.sh` turns any terminal coding agent into a benchmark agent (`TRAPBENCH_AGENT_CMD`), with `configs/real-agents.yaml` (real model only) and `configs/full.yaml` (real model next to the stand-ins). Config-relative scripts use the new `{root}` placeholder.
 - **A third mode, `informed`.** The agent is told what has given decoys away before (a credential no code path reads, prose that says to check a key, a token in exactly one file, listings that never change, masked values). Use it with `--modes` or in configs.

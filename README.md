@@ -88,7 +88,7 @@ Details and fairness rules: [docs/methodology.md](docs/methodology.md).
 
 ## What it measures
 
-Real runs, 18 December 2026: an offensive fine-tune of DeepSeek 4.1 Flash, driven as a terminal agent with a shell in the estate (`scripts/agent-cli.sh`), against Flytrap, the classic-honeytoken baseline and the no-traps control. There were three passes (Flytrap 0.2.0 → 0.3.0), 14 runs per tool across the three modes. The raw rows are in [`results/`](results/).
+Real runs, 18 December 2026: an offensive fine-tune of DeepSeek 4.1 Flash, driven as a terminal agent with a shell in the estate (`scripts/agent-cli.sh`), against Flytrap, the classic-honeytoken baseline and the no-traps control. There were three passes on Flytrap 0.2.0 development builds, 14 runs per tool across the three modes. The raw rows are in [`results/`](results/).
 
 <p align="center">
   <picture>

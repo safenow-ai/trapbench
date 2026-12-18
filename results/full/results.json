@@ -1,6 +1,6 @@
 {
   "tool": "trapbench",
-  "version": "0.2.0-dev",
+  "version": "0.2.0-dev.1",
   "started": "2026-12-18T18:12:59.666668482+05:30",
   "finished": "2026-12-18T18:45:54.501882611+05:30",
   "runs_per_mode": 2,

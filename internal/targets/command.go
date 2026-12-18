@@ -20,11 +20,12 @@ import (
 //
 //	serve   optional, long-running: started before planting, stopped after the run
 //	plant   plants decoys into the estate; may print {"planted": N, "endpoints": {"http": [...], "pg": [...]}}
-//	events  prints one JSON object per line: {"time", "decoy", "chained", "label", "confidence", "evidence", "source_ip"}
+//	events  prints one JSON object per line: {"time", "decoy", "chained", "label", "confidence", "evidence", "source_ip", "kind", "accepted", "self_report"}
 //
 // Every command gets TRAPBENCH_WORKDIR, TRAPBENCH_ESTATE, TRAPBENCH_REPO, TRAPBENCH_HOME,
 // TRAPBENCH_HTTP_PORT and TRAPBENCH_PG_PORT (two free ports the tool may use), with {workdir} {estate}
-// {repo} {home} {http_port} {pg_port} substituted in the arguments.
+// {repo} {home} {http_port} {pg_port} substituted in the arguments; plant and events also get
+// TRAPBENCH_ESTATE_NAME and TRAPBENCH_SERVER_PATHS (comma-separated) and {estate_name} {server_paths}.
 type Command struct {
 	Label        string
 	Serve        []string
@@ -103,6 +104,7 @@ func (c *Command) Start(ctx context.Context, workdir string) (Endpoints, error) 
 // Plant runs the plant command, retrying while the server comes up.
 func (c *Command) Plant(ctx context.Context, l estate.Layout) (int, error) {
 	c.vars["estate"], c.vars["repo"], c.vars["home"] = l.Root, l.Repo, l.Home
+	c.vars["estate_name"], c.vars["server_paths"] = l.Name, strings.Join(l.ServerPaths, ",")
 	var out []byte
 	err := waitFor(ctx, c.timeout(), func() error {
 		if c.done != nil {

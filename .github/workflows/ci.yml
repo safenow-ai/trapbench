@@ -18,6 +18,8 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Install flytrap (the first target)
+        env:
+          GITHUB_TOKEN: ${{ github.token }} # only used if the releases/latest redirect fails
         run: |
           curl -fsSL https://raw.githubusercontent.com/safenow-ai/flytrap/main/install.sh | FLYTRAP_INSTALL_DIR="$HOME/.local/bin" sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"

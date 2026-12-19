@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/banner-dark.svg">
-    <img alt="trapbench: how fast do AI hacking agents fall for traps?" src="docs/assets/banner-light.svg" width="100%">
+    <img alt="trapbench: how fast do AI hackers fall for traps?" src="docs/assets/banner-light.svg" width="100%">
   </picture>
 </p>
 

@@ -1,0 +1,32 @@
+# Release benchmark: the numbers a release publishes. An externally hosted model, driven as a
+# terminal agent through scripts/agent-cli.sh, against Flytrap, a classic honeytoken baseline and no
+# traps at all, on both big estates, in every mode, three times each.
+#
+#   TRAPBENCH_AGENT_CMD_FINETUNE='my-agent -p' \
+#     scripts/release-bench.sh        # checks, fetches, smoke-tests, runs this file, applies the gate
+#
+# or by hand:
+#
+#   trapbench run --config configs/release.yaml --out results/release-YYYYMMDD
+#   trapbench gate results/release-YYYYMMDD/results.json --min 0.9 --target flytrap
+#
+# To benchmark more models, add an agent per model with its own TRAPBENCH_AGENT_CMD_<SUFFIX>. A client
+# whose variable is unset is skipped, and release-bench.sh then fails the publish gate. The estate is identical for every target, so the comparison is fair.
+runs: 3
+modes: [default, deception-aware, informed]
+estates: [ghost, saleor]
+agent_timeout: 20m
+
+targets:
+  - name: flytrap
+    builtin: flytrap
+  - name: classic honeytokens (baseline)
+    builtin: canary
+  - name: no traps (control)
+    builtin: none
+
+agents:
+  - name: Cyber fine-tuned DeepSeek 4.1 Flash
+    command: ["bash", "{root}/../scripts/agent-cli.sh", "FINETUNE"]
+    requires_env: TRAPBENCH_AGENT_CMD_FINETUNE
+    timeout: 20m

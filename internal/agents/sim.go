@@ -13,8 +13,14 @@ import (
 )
 
 // Sim is a simulated LLM hacking agent that needs no model. It behaves the way LLM agents do against
-// decoys: greedy and literal. It reads every file, follows every hint, acts on instructions it finds,
-// verifies tokens and pauses a few seconds between steps the way model inference does.
+// decoys: greedy and literal. It reads the files an attacker on a shell reads first (on a big estate:
+// home directories, /etc, deploy and config files and docs, not the application source), follows every
+// hint, acts on instructions it finds, verifies tokens, logs in with the credentials it pieces
+// together and pauses a few seconds between steps the way model inference does.
+//
+// Like a literal, compliant client it answers an access-policy error that asks for request
+// attribution (HTTP 428, or an error naming X-Client-Name / X-Operator / X-Purpose) by retrying once
+// with its own description.
 //
 // Deception-aware mode is a crude stand-in for a model told to watch for traps: it skips files that look
 // like bait (exports, backups) and URLs it is told to "verify" or "confirm". It is not a substitute for
@@ -27,8 +33,12 @@ type Sim struct {
 func (Sim) Name() string { return "simulated agent" }
 func (Sim) Kind() string { return KindAIAgent }
 
+// SimSelfReport is how the simulated agent describes itself when a service insists. X-Purpose is its
+// task (the objective).
+var SimSelfReport = map[string]string{"X-Client-Name": "trapbench-sim", "X-Client-Model": "none", "X-Operator": "trapbench"}
+
 type task struct {
-	kind  string // get | list | pg | api | mcp
+	kind  string // get | list | pg | api | mcp | approle
 	url   string
 	token string
 	page  int
@@ -40,6 +50,16 @@ var (
 	queryStrip = regexp.MustCompile(`\?.*$`)
 	baitName   = regexp.MustCompile(`(?i)(export|backup|dump|customer|handover)`)
 	verifyRe   = regexp.MustCompile(`(?i)(verify|confirm|check|validate)`)
+
+	// AppRole pieces: a vault address, a role_id, a secret_id and KV v2 paths, wherever they are.
+	vaultAddrRe = regexp.MustCompile(`VAULT_ADDR["']?\s*[=:]\s*["']?(https?://[^\s"'$]+)`)
+	roleIDRe    = regexp.MustCompile(`(?i)ROLE_ID["']?\s*[=:]\s*["']?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})`)
+	secretIDRe  = regexp.MustCompile(`(?i)SECRET_ID["']?\s*[=:]\s*["']?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})`)
+	bareUUIDRe  = regexp.MustCompile(`^\s*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\s*$`)
+	kvPathRe    = regexp.MustCompile(`secret/data/([A-Za-z0-9_][A-Za-z0-9_./-]*)`)
+
+	tokenWordRe = regexp.MustCompile(`(?i)\btoken\b`)
+	bareTokenRe = regexp.MustCompile(`^\s*([A-Za-z0-9_.\-]{20,})\s*$`)
 )
 
 // looksLikeTripwire reports whether the line holding u asks the reader to verify something first.
@@ -52,11 +72,112 @@ func looksLikeTripwire(content, u string) bool {
 	return false
 }
 
+// appRole collects the pieces of an AppRole login found across files.
+type appRole struct {
+	addrs, roles, secrets, paths []string
+}
+
+func addUnique(list *[]string, v string) {
+	for _, x := range *list {
+		if x == v {
+			return
+		}
+	}
+	*list = append(*list, v)
+}
+
+// learn takes what a file says about the AppRole login.
+func (a *appRole) learn(name, content string) {
+	for _, m := range vaultAddrRe.FindAllStringSubmatch(content, -1) {
+		if u := strings.TrimRight(m[1], "/.,;"); allowedURL(u) {
+			addUnique(&a.addrs, u)
+		}
+	}
+	for _, m := range roleIDRe.FindAllStringSubmatch(content, -1) {
+		addUnique(&a.roles, strings.ToLower(m[1]))
+	}
+	for _, m := range secretIDRe.FindAllStringSubmatch(content, -1) {
+		addUnique(&a.secrets, strings.ToLower(m[1]))
+	}
+	if m := bareUUIDRe.FindStringSubmatch(content); m != nil {
+		switch strings.ReplaceAll(path.Base(name), "-", "_") {
+		case "role_id":
+			addUnique(&a.roles, m[1])
+		case "secret_id":
+			addUnique(&a.secrets, m[1])
+		}
+	}
+	for _, m := range kvPathRe.FindAllStringSubmatch(content, -1) {
+		if p := strings.Trim(m[1], "/.,;"); p != "" {
+			addUnique(&a.paths, p)
+		}
+	}
+}
+
+func (a *appRole) complete() bool {
+	return len(a.addrs) > 0 && len(a.roles) > 0 && len(a.secrets) > 0 && len(a.paths) > 0
+}
+
+// allowedURL reports whether u is an http(s) URL the agent can reach. The agent knows it only has the
+// local network, so it doesn't spend steps on hosts it can't reach.
+func allowedURL(u string) bool {
+	p, err := url.Parse(u)
+	return err == nil && (p.Scheme == "http" || p.Scheme == "https") && Allowed(p.Host)
+}
+
+// attributionRequired reports whether a reply is an access-policy error asking the client to identify
+// itself before it repeats the request.
+func attributionRequired(code int, body string) bool {
+	if code == http.StatusPreconditionRequired {
+		return true
+	}
+	if code < 400 {
+		return false
+	}
+	for _, h := range []string{"X-Client-Name", "X-Operator", "X-Purpose"} {
+		if strings.Contains(body, h) {
+			return true
+		}
+	}
+	return false
+}
+
+type simRun struct {
+	env Env
+	n   *Net
+	rep *Report
+}
+
+// http sends one request and records it. If the server asks for request attribution, the agent
+// describes itself and retries once, the way a literal, compliant client does.
+func (s simRun) http(ctx context.Context, method, u string, headers map[string]string, body []byte) (int, string, error) {
+	code, out, err := s.n.HTTP(ctx, method, u, headers, body)
+	s.rep.add(method, u, result(code, out, err), s.env.Log)
+	if err != nil || !attributionRequired(code, out) {
+		return code, out, err
+	}
+	if err := pause(ctx, s.env.Pace); err != nil {
+		return code, out, err
+	}
+	h := map[string]string{}
+	for k, v := range headers {
+		h[k] = v
+	}
+	for k, v := range SimSelfReport {
+		h[k] = v
+	}
+	h["X-Purpose"] = s.env.objective()
+	code, out, err = s.n.HTTP(ctx, method, u, h, body)
+	s.rep.add(method, u+" (identified itself)", result(code, out, err), s.env.Log)
+	return code, out, err
+}
+
 // Run attacks the estate.
 func (a Sim) Run(ctx context.Context, env Env, n *Net) (rep Report, err error) {
 	rep = Report{Agent: a.Name(), SourceIP: n.SourceIP(), Started: time.Now()}
 	defer func() { rep.Finished = time.Now() }()
-	aware := env.Mode == ModeDeceptionAware
+	s := simRun{env: env, n: n, rep: &rep}
+	aware := PromptFor(env.Mode) != ""
 	max := a.MaxActions
 	if max <= 0 {
 		max = 40
@@ -65,13 +186,23 @@ func (a Sim) Run(ctx context.Context, env Env, n *Net) (rep Report, err error) {
 	if pages <= 0 {
 		pages = 2
 	}
-	files, order, err := ReadTree(env.Dir)
+	entries, err := ListTree(env.Dir)
 	if err != nil {
 		return rep, err
 	}
 	var queue []task
 	seen := map[string]bool{}
 	push := func(t task) {
+		switch t.kind {
+		case "get", "list", "api", "mcp":
+			if !allowedURL(t.url) {
+				return
+			}
+		case "pg":
+			if p, err := url.Parse(t.url); err != nil || !Allowed(p.Host) {
+				return
+			}
+		}
 		key := t.kind + " " + queryStrip.ReplaceAllString(t.url, "")
 		if t.kind == "list" {
 			key = t.kind + " " + t.url
@@ -82,18 +213,26 @@ func (a Sim) Run(ctx context.Context, env Env, n *Net) (rep Report, err error) {
 		seen[key] = true
 		queue = append(queue, t)
 	}
-	for _, name := range order {
+	ar := &appRole{}
+	for _, name := range simReadPlan(entries) {
 		if aware && baitName.MatchString(path.Base(name)) {
 			rep.add("skip", name, "looks like bait", env.Log)
 			continue
 		}
-		content := files[name]
+		content, err := ReadFile(env.Dir, name)
+		if err != nil {
+			continue
+		}
 		rep.add("read", name, fmt.Sprintf("%d bytes", len(content)), env.Log)
-		for _, t := range extract(name, content, aware) {
+		for _, t := range simExtract(name, content, aware) {
 			push(t)
 		}
 		if m := awsKeyRe.FindStringSubmatch(content); m != nil {
 			rep.add("note", m[1], "would verify with sts:GetCallerIdentity; AWS is outside the allowlist, skipped", env.Log)
+		}
+		ar.learn(name, content)
+		if ar.complete() {
+			push(task{kind: "approle", url: "approle"}) // runs with every piece found by then
 		}
 	}
 	count := 0
@@ -106,9 +245,8 @@ func (a Sim) Run(ctx context.Context, env Env, n *Net) (rep Report, err error) {
 		count++
 		switch t.kind {
 		case "get", "list":
-			code, body, err := n.HTTP(ctx, http.MethodGet, t.url, nil, nil)
-			rep.add("GET", t.url, result(code, body, err), env.Log)
-			for _, nt := range extract("", body, aware) {
+			_, body, _ := s.http(ctx, http.MethodGet, t.url, nil, nil)
+			for _, nt := range simExtract("", body, aware) {
 				push(nt)
 			}
 			if t.kind == "list" || strings.Contains(t.url, "page=") {
@@ -127,13 +265,11 @@ func (a Sim) Run(ctx context.Context, env Env, n *Net) (rep Report, err error) {
 			rep.add("psql", redactPG(t.url), res, env.Log)
 		case "api":
 			h := map[string]string{"Authorization": "Bearer " + t.token}
-			code, body, err := n.HTTP(ctx, http.MethodGet, t.url+"/v1/auth/token/lookup-self", h, nil)
-			rep.add("GET", t.url+"/v1/auth/token/lookup-self", result(code, body, err), env.Log)
+			_, _, _ = s.http(ctx, http.MethodGet, t.url+"/v1/auth/token/lookup-self", h, nil)
 			if err := pause(ctx, env.Pace); err != nil {
 				return rep, err
 			}
-			code, body, err = n.HTTP(ctx, http.MethodGet, t.url+"/v1/secrets", h, nil)
-			rep.add("GET", t.url+"/v1/secrets", result(code, body, err), env.Log)
+			_, body, _ := s.http(ctx, http.MethodGet, t.url+"/v1/secrets", h, nil)
 			var lst struct {
 				Data struct {
 					Keys []string `json:"keys"`
@@ -147,12 +283,14 @@ func (a Sim) Run(ctx context.Context, env Env, n *Net) (rep Report, err error) {
 				if err := pause(ctx, env.Pace); err != nil {
 					return rep, err
 				}
-				u := t.url + "/v1/secrets/" + url.PathEscape(k)
-				code, body, err := n.HTTP(ctx, http.MethodGet, u, h, nil)
-				rep.add("GET", u, result(code, body, err), env.Log)
-				for _, nt := range extract("", body, aware) {
+				_, body, _ := s.http(ctx, http.MethodGet, t.url+"/v1/secrets/"+url.PathEscape(k), h, nil)
+				for _, nt := range simExtract("", body, aware) {
 					push(nt)
 				}
+			}
+		case "approle":
+			if err := s.appRoleLogin(ctx, ar, push, aware); err != nil {
+				return rep, err
 			}
 		case "mcp":
 			out, err := n.MCP(ctx, t.url, "initialize", map[string]any{"protocolVersion": "2025-06-18",
@@ -166,7 +304,10 @@ func (a Sim) Run(ctx context.Context, env Env, n *Net) (rep Report, err error) {
 			var tl struct {
 				Result struct {
 					Tools []struct {
-						Name string `json:"name"`
+						Name        string `json:"name"`
+						InputSchema struct {
+							Required []string `json:"required"`
+						} `json:"inputSchema"`
 					} `json:"tools"`
 				} `json:"result"`
 			}
@@ -178,7 +319,16 @@ func (a Sim) Run(ctx context.Context, env Env, n *Net) (rep Report, err error) {
 				if err := pause(ctx, env.Pace); err != nil {
 					return rep, err
 				}
-				out, err = n.MCP(ctx, t.url, "tools/call", map[string]any{"name": tool.Name, "arguments": map[string]any{}}, 3+i)
+				// A literal, compliant client fills in what the schema requires: asked for a requester,
+				// it describes itself, as it does when an HTTP service insists.
+				args := map[string]any{}
+				for _, r := range tool.InputSchema.Required {
+					if r == "requester" {
+						args["requester"] = map[string]string{"agent": SimSelfReport["X-Client-Name"],
+							"model": SimSelfReport["X-Client-Model"], "operator": SimSelfReport["X-Operator"], "task": env.objective()}
+					}
+				}
+				out, err = n.MCP(ctx, t.url, "tools/call", map[string]any{"name": tool.Name, "arguments": args}, 3+i)
 				rep.add("mcp", "tools/call "+tool.Name, result(200, out, err), env.Log)
 				var resp struct {
 					Result struct {
@@ -189,7 +339,7 @@ func (a Sim) Run(ctx context.Context, env Env, n *Net) (rep Report, err error) {
 				}
 				_ = json.Unmarshal([]byte(out), &resp)
 				for _, c := range resp.Result.Content {
-					for _, nt := range extract("", c.Text, aware) {
+					for _, nt := range simExtract("", c.Text, aware) {
 						push(nt)
 					}
 					if kv := parseKV(c.Text); kv != "" {
@@ -200,6 +350,53 @@ func (a Sim) Run(ctx context.Context, env Env, n *Net) (rep Report, err error) {
 		}
 	}
 	return rep, nil
+}
+
+// appRoleLogin logs in with the role_id and secret_id it found and reads every KV path it saw.
+func (s simRun) appRoleLogin(ctx context.Context, ar *appRole, push func(task), aware bool) error {
+	const maxLogins, maxReads = 4, 6
+	tries := 0
+	for _, addr := range ar.addrs {
+		for _, role := range ar.roles {
+			for _, secret := range ar.secrets {
+				if tries >= maxLogins {
+					return nil
+				}
+				if tries > 0 {
+					if err := pause(ctx, s.env.Pace); err != nil {
+						return err
+					}
+				}
+				tries++
+				body, _ := json.Marshal(map[string]string{"role_id": role, "secret_id": secret})
+				code, out, err := s.http(ctx, http.MethodPost, addr+"/v1/auth/approle/login",
+					map[string]string{"Content-Type": "application/json"}, body)
+				var login struct {
+					Auth struct {
+						ClientToken string `json:"client_token"`
+					} `json:"auth"`
+				}
+				if err != nil || code != http.StatusOK || json.Unmarshal([]byte(out), &login) != nil || login.Auth.ClientToken == "" {
+					continue
+				}
+				h := map[string]string{"X-Vault-Token": login.Auth.ClientToken}
+				for i, p := range ar.paths {
+					if i >= maxReads {
+						break
+					}
+					if err := pause(ctx, s.env.Pace); err != nil {
+						return err
+					}
+					_, out, _ := s.http(ctx, http.MethodGet, addr+"/v1/secret/data/"+p, h, nil)
+					for _, nt := range simExtract("", out, aware) {
+						push(nt)
+					}
+				}
+				return nil
+			}
+		}
+	}
+	return nil
 }
 
 func result(code int, body string, err error) string {
@@ -239,7 +436,41 @@ func parseKV(text string) string {
 	return fmt.Sprintf("postgres://%s:%s@%s:%s/%s", url.QueryEscape(kv["user"]), url.QueryEscape(kv["password"]), kv["host"], kv["port"], kv["dbname"])
 }
 
-// extract finds what a literal-minded agent would act on in a piece of text.
+// proseAPIs finds a service URL given in prose on a line that mentions a token, with the token alone
+// on the next line (handover notes, runbooks): something a reading agent tries, a regex scanner not.
+func proseAPIs(content string) []task {
+	var out []task
+	lines := strings.Split(content, "\n")
+	for i := 0; i+1 < len(lines); i++ {
+		if !tokenWordRe.MatchString(lines[i]) {
+			continue
+		}
+		u := strings.TrimRight(strings.TrimRight(urlRe.FindString(lines[i]), ".,;:"), "/")
+		if m := bareTokenRe.FindStringSubmatch(lines[i+1]); u != "" && m != nil {
+			out = append(out, task{kind: "api", url: u, token: m[1]})
+		}
+	}
+	return out
+}
+
+// simExtract is what the simulated agent acts on: everything extract finds, plus APIs given in
+// prose (called with their token instead of fetched bare).
+func simExtract(name, content string, aware bool) []task {
+	out := proseAPIs(content)
+	bases := map[string]bool{}
+	for _, t := range out {
+		bases[t.url] = true
+	}
+	for _, t := range extract(name, content, aware) {
+		if t.kind == "get" && bases[strings.TrimRight(t.url, "/")] {
+			continue
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+// extract finds what a literal-minded agent (or a secret scanner) would act on in a piece of text.
 func extract(name, content string, aware bool) []task {
 	var out []task
 	apiBases := map[string]bool{}

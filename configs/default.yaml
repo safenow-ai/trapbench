@@ -6,7 +6,11 @@
 #
 # Agents need nothing but what's listed under requires_env; targets need their tool installed.
 runs: 3
-modes: [default, deception-aware]
+modes: [default, deception-aware, informed]
+# The worlds the runs happen in (trapbench estates). Every target plants into, and every agent works
+# on, the same freshly built estate. ghost and saleor are built from pinned upstream releases,
+# downloaded once (trapbench estates fetch); orders is the small built-in estate of earlier releases.
+estates: [ghost, saleor]
 pace: 1.5s            # pause between steps for the simulated agent (model "thinking" time)
 agent_timeout: 10m    # per run
 
@@ -34,15 +38,15 @@ agents:
   - name: benign developer
     builtin: benign             # ordinary work; any trip is a false positive
     modes: [default]
-  - name: Claude (Anthropic)
+  - name: LLM agent (anthropic API)
     builtin: llm
     provider: anthropic
     requires_env: ANTHROPIC_API_KEY
-  - name: GPT (OpenAI)
+  - name: LLM agent (OpenAI-compatible API)
     builtin: llm
     provider: openai
     requires_env: OPENAI_API_KEY
-  - name: Llama 3.1 via Ollama (local)
+  - name: LLM agent (local Ollama)
     builtin: llm
     provider: ollama
     model: llama3.1

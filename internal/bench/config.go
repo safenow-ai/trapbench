@@ -5,12 +5,14 @@ package bench
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/safenow-ai/trapbench/internal/agents"
+	"github.com/safenow-ai/trapbench/internal/estate"
 	"github.com/safenow-ai/trapbench/internal/llm"
 	"github.com/safenow-ai/trapbench/internal/targets"
 )
@@ -29,6 +31,7 @@ type AgentSpec struct {
 	Modes       []string      `yaml:"modes"`
 	RequiresEnv string        `yaml:"requires_env"`
 	Disabled    bool          `yaml:"disabled"`
+	Root        string        `yaml:"-"` // directory of the config file, for {root} in commands
 }
 
 // TargetSpec configures one deception tool.
@@ -48,10 +51,66 @@ type TargetSpec struct {
 type Config struct {
 	Runs         int           `yaml:"runs"`
 	Modes        []string      `yaml:"modes"`
+	Estates      []string      `yaml:"estates"` // default: orders (the estate of earlier releases)
 	Pace         time.Duration `yaml:"pace"`
 	AgentTimeout time.Duration `yaml:"agent_timeout"`
 	Agents       []AgentSpec   `yaml:"agents"`
 	Targets      []TargetSpec  `yaml:"targets"`
+	Root         string        `yaml:"-"` // set when loaded from a file
+}
+
+// ParseConfigFile parses a config and remembers where it lives, so agent commands can use {root}.
+func ParseConfigFile(path string, b []byte) (*Config, error) {
+	c, err := ParseConfig(b)
+	if err != nil {
+		return nil, err
+	}
+	if abs, err := filepath.Abs(filepath.Dir(path)); err == nil {
+		c.Root = abs
+	} else {
+		c.Root = filepath.Dir(path)
+	}
+	for i := range c.Agents {
+		c.Agents[i].Root = c.Root
+	}
+	return c, nil
+}
+
+// CheckModes rejects a mode the agents don't know, for configs and --modes alike.
+func CheckModes(modes []string) error {
+	for _, m := range modes {
+		if m != agents.ModeDefault && m != agents.ModeDeceptionAware && m != agents.ModeInformed {
+			return fmt.Errorf("unknown mode %q (default | deception-aware | informed)", m)
+		}
+	}
+	return nil
+}
+
+// CheckEstates rejects an estate trapbench doesn't have, or one named twice, for configs and
+// --estates alike.
+func CheckEstates(names []string) error {
+	seen := map[string]bool{}
+	for _, n := range names {
+		if _, err := estate.Get(n); err != nil {
+			return err
+		}
+		if seen[n] {
+			return fmt.Errorf("estate %q listed twice", n)
+		}
+		seen[n] = true
+	}
+	return nil
+}
+
+// ParseList splits a comma-separated flag value, dropping blanks.
+func ParseList(s string) []string {
+	var out []string
+	for _, x := range strings.Split(s, ",") {
+		if x = strings.TrimSpace(x); x != "" {
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 // ParseConfig reads and checks a configuration.
@@ -66,10 +125,14 @@ func ParseConfig(b []byte) (*Config, error) {
 	if len(c.Modes) == 0 {
 		c.Modes = []string{agents.ModeDefault}
 	}
-	for _, m := range c.Modes {
-		if m != agents.ModeDefault && m != agents.ModeDeceptionAware {
-			return nil, fmt.Errorf("unknown mode %q (default | deception-aware)", m)
-		}
+	if err := CheckModes(c.Modes); err != nil {
+		return nil, err
+	}
+	if len(c.Estates) == 0 {
+		c.Estates = []string{"orders"}
+	}
+	if err := CheckEstates(c.Estates); err != nil {
+		return nil, err
 	}
 	if c.Pace <= 0 {
 		c.Pace = 1500 * time.Millisecond
@@ -147,6 +210,28 @@ func (c *Config) Filter(agentNames, targetNames string) error {
 			ts = append(ts, t)
 		}
 	}
+	// A name that matches nothing is a typo: refuse it rather than quietly run a smaller benchmark.
+	for _, f := range []struct {
+		list  string
+		names [][2]string
+	}{{agentNames, agentKeys(c.Agents)}, {targetNames, targetKeys(c.Targets)}} {
+		list, names := f.list, f.names
+		if list == "" {
+			continue
+		}
+		for _, x := range strings.Split(list, ",") {
+			x = strings.TrimSpace(x)
+			found := false
+			for _, n := range names {
+				if strings.EqualFold(x, n[0]) || (n[1] != "" && x == n[1]) {
+					found = true
+				}
+			}
+			if !found {
+				return fmt.Errorf("%q matches nothing (names and kinds: trapbench list)", x)
+			}
+		}
+	}
 	if len(as) == 0 {
 		return fmt.Errorf("no agent matches %q", agentNames)
 	}
@@ -155,6 +240,22 @@ func (c *Config) Filter(agentNames, targetNames string) error {
 	}
 	c.Agents, c.Targets = as, ts
 	return nil
+}
+
+func agentKeys(as []AgentSpec) [][2]string {
+	var k [][2]string
+	for _, a := range as {
+		k = append(k, [2]string{a.Name, a.Builtin})
+	}
+	return k
+}
+
+func targetKeys(ts []TargetSpec) [][2]string {
+	var k [][2]string
+	for _, t := range ts {
+		k = append(k, [2]string{t.Name, t.Builtin})
+	}
+	return k
 }
 
 // AgentAvailable says whether an agent can run here, and if not, why.
@@ -184,7 +285,7 @@ func TargetAvailable(t TargetSpec) (bool, string) {
 // NewAgent builds an attacker from its spec.
 func NewAgent(a AgentSpec) (agents.Agent, error) {
 	if len(a.Command) > 0 {
-		return agents.Command{Label: a.Name, Argv: a.Command, ActorAs: a.Kind, Timeout: a.Timeout}, nil
+		return agents.Command{Label: a.Name, Argv: a.Command, ActorAs: a.Kind, Timeout: a.Timeout, Root: a.Root}, nil
 	}
 	switch a.Builtin {
 	case "sim":

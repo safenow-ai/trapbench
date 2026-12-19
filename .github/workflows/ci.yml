@@ -30,6 +30,11 @@ jobs:
       - run: go vet ./...
       - run: go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...
       - run: go test -race -count=1 ./...
+      - name: Cache the estates' pinned sources (Ghost, Saleor)
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/trapbench/sources
+          key: trapbench-estate-sources-${{ hashFiles('internal/estate/ghost.go', 'internal/estate/saleor.go') }}
       - name: End-to-end benchmark
         run: ./scripts/e2e.sh
       - name: install.sh
@@ -56,15 +61,17 @@ jobs:
 
   docker:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Wait for the flytrap image the Dockerfile builds on
+        run: ./scripts/wait-flytrap-image.sh 1500
       - name: Build the image and run a short benchmark in it
         run: |
           docker build -f deploy/docker/Dockerfile -t trapbench:ci .
           docker run --rm trapbench:ci version
           docker run --rm trapbench:ci list | tee list.txt
           grep -q "^flytrap .*yes" list.txt
-          mkdir -m 777 results
-          docker run --rm -v "$PWD/results:/results" trapbench:ci run --agents sim,scanner --targets flytrap --modes default --runs 1 --pace 500ms --out /results
-          grep -q "## Deception tools" results/RESULTS.md
+          mkdir -m 777 ci-out
+          docker run --rm -v "$PWD/ci-out:/ci-out" trapbench:ci run --agents sim,scanner --targets flytrap --modes default --runs 1 --pace 500ms --out /ci-out
+          grep -q "## Deception tools" ci-out/RESULTS.md

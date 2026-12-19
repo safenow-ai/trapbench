@@ -10,13 +10,11 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"text/tabwriter"
 	"time"
 
 	"github.com/safenow-ai/trapbench/configs"
-	"github.com/safenow-ai/trapbench/internal/agents"
 	"github.com/safenow-ai/trapbench/internal/bench"
 	"github.com/safenow-ai/trapbench/internal/estate"
 	"github.com/safenow-ai/trapbench/internal/version"
@@ -30,16 +28,24 @@ Usage:
   trapbench list [--config f]    agents and targets, and whether each can run here
   trapbench report <results.json> [--out RESULTS.md]
                                  re-render the tables from raw results
-  trapbench estate <dir>         write the sample estate (without decoys) to look at
+  trapbench gate <results.json> [--min 0.9] [--target flytrap]
+                                 publish gate: exit 0 only if the target caught every real
+                                 (non-simulated) client before the objective in >= min of runs
+  trapbench estates              the estates, their objective paths and whether they are cached
+  trapbench estates fetch [names]
+                                 download and cache the estates' pinned sources (default: all)
+  trapbench estate <dir> [--estate orders]
+                                 write an estate (without decoys) to look at
   trapbench config               print the default configuration
   trapbench version
 
 Run flags:
   --config file     benchmark definition (default: built in; see trapbench config)
+  --estates list    ghost,saleor,orders (default: the config's estates)
   --agents list     only these agents (names or builtins: sim,scanner,benign,llm)
   --targets list    only these targets (names or builtins: flytrap,canary,none)
-  --runs n          runs per agent, target and mode
-  --modes list      default,deception-aware
+  --runs n          runs per estate, agent, target and mode
+  --modes list      default,deception-aware,informed
   --pace d          pause between simulated agent steps (e.g. 1.5s)
   --out dir         where to write results (default: trapbench-results)
   -v                print every agent action
@@ -61,6 +67,10 @@ func main() {
 		err = cmdList(os.Args[2:])
 	case "report":
 		err = cmdReport(os.Args[2:])
+	case "gate":
+		err = cmdGate(os.Args[2:])
+	case "estates":
+		err = cmdEstates(os.Args[2:])
 	case "estate":
 		err = cmdEstate(os.Args[2:])
 	case "config":
@@ -100,7 +110,7 @@ func loadConfig(path string) (*bench.Config, error) {
 		if err != nil {
 			return nil, err
 		}
-		raw = b
+		return bench.ParseConfigFile(path, b)
 	}
 	return bench.ParseConfig(raw)
 }
@@ -108,10 +118,11 @@ func loadConfig(path string) (*bench.Config, error) {
 func cmdRun(args []string) error {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
 	cfgPath := fs.String("config", "", "benchmark definition")
+	estatesF := fs.String("estates", "", "ghost,saleor,orders")
 	agentsF := fs.String("agents", "", "only these agents")
 	targetsF := fs.String("targets", "", "only these targets")
-	runs := fs.Int("runs", 0, "runs per agent, target and mode")
-	modes := fs.String("modes", "", "default,deception-aware")
+	runs := fs.Int("runs", 0, "runs per estate, agent, target and mode")
+	modes := fs.String("modes", "", "default,deception-aware,informed")
 	pace := fs.Duration("pace", 0, "pause between simulated agent steps")
 	out := fs.String("out", "trapbench-results", "output directory")
 	verbose := fs.Bool("v", false, "print every agent action")
@@ -132,11 +143,18 @@ func cmdRun(args []string) error {
 		c.Pace = *pace
 	}
 	if *modes != "" {
-		c.Modes = strings.Split(*modes, ",")
-		for _, m := range c.Modes {
-			if m != agents.ModeDefault && m != agents.ModeDeceptionAware {
-				return fmt.Errorf("unknown mode %q", m)
-			}
+		c.Modes = bench.ParseList(*modes)
+		if err := bench.CheckModes(c.Modes); err != nil {
+			return err
+		}
+	}
+	if *estatesF != "" {
+		c.Estates = bench.ParseList(*estatesF)
+		if len(c.Estates) == 0 {
+			return errors.New("--estates: no estate given")
+		}
+		if err := bench.CheckEstates(c.Estates); err != nil {
+			return err
 		}
 	}
 	if err := os.MkdirAll(*out, 0o755); err != nil {
@@ -195,6 +213,22 @@ func cmdList(args []string) error {
 		}
 		fmt.Fprintf(w, "%s\t%s\t%s\n", a.Name, kind, ready(ok, why))
 	}
+	fmt.Fprintln(w, "\t\t")
+	fmt.Fprintln(w, "ESTATE\tSOURCE\tREADY")
+	for _, name := range c.Estates {
+		e, err := estate.Get(name)
+		if err != nil {
+			return err
+		}
+		src, rd := "built in", "yes"
+		if e.Source != nil {
+			src = e.Source.Name
+			if _, ok := e.Cached(); !ok {
+				rd = "downloads on first run (or: trapbench estates fetch)"
+			}
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\n", name, src, rd)
+	}
 	return w.Flush()
 }
 
@@ -224,17 +258,124 @@ func cmdReport(args []string) error {
 	return os.WriteFile(*out, []byte(md), 0o644)
 }
 
-func cmdEstate(args []string) error {
-	if len(args) != 1 {
-		return errors.New("usage: trapbench estate <dir>")
+func cmdGate(args []string) error {
+	fs := flag.NewFlagSet("gate", flag.ExitOnError)
+	min := fs.Float64("min", 0.9, "minimum caught-before-objective rate per client (0..1)")
+	target := fs.String("target", "flytrap", "the target whose results are gated")
+	pos := parse(fs, args)
+	if len(pos) != 1 {
+		return errors.New("usage: trapbench gate <results.json> [--min 0.9] [--target flytrap]")
 	}
-	if _, err := os.Stat(args[0]); err == nil {
-		return fmt.Errorf("%s already exists", args[0])
-	}
-	l := estate.New(args[0])
-	if err := l.Write("http://127.0.0.1:8200", "s.example-token"); err != nil {
+	r, err := bench.Load(pos[0])
+	if err != nil {
 		return err
 	}
-	fmt.Printf("Wrote the estate to %s (service repo: %s, home directory: %s).\n", l.Root, l.Repo, l.Home)
+	g, err := bench.NewGate(r, *target, *min)
+	if err != nil {
+		return err
+	}
+	if err := g.Write(os.Stdout); err != nil {
+		return err
+	}
+	if !g.Pass() {
+		return bench.ErrGateFailed
+	}
+	return nil
+}
+
+func cmdEstates(args []string) error {
+	if len(args) > 0 && args[0] == "fetch" {
+		names := args[1:]
+		if len(names) == 0 {
+			names = estate.Names()
+		}
+		if err := bench.CheckEstates(names); err != nil {
+			return err
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		for _, n := range names {
+			e, _ := estate.Get(n)
+			if e.Source == nil {
+				fmt.Printf("%s: built in, nothing to fetch\n", n)
+				continue
+			}
+			if _, ok := e.Cached(); !ok {
+				fmt.Printf("%s: downloading %s ...\n", n, e.Source.URL)
+			}
+			st, err := e.Prepare(ctx)
+			if err != nil {
+				return err
+			}
+			fmt.Printf("%s: ready (%s, sha256 %s…: %d files, %.1f MB after pruning)\n", n, e.Source.Name, e.Source.SHA256[:12],
+				st.Files, float64(st.Bytes)/1e6)
+		}
+		return nil
+	}
+	if len(args) > 0 {
+		return fmt.Errorf("usage: trapbench estates [fetch [names]] (got %q)", args[0])
+	}
+	w := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
+	fmt.Fprintln(w, "ESTATE\tSOURCE\tCACHED\tDESCRIPTION")
+	for _, n := range estate.Names() {
+		e, _ := estate.Get(n)
+		src, cached := "built in", "–"
+		if e.Source != nil {
+			src = e.Source.Name
+			cached = "no (trapbench estates fetch)"
+			if st, ok := e.Cached(); ok {
+				cached = fmt.Sprintf("yes, %d files, %.1f MB", st.Files, float64(st.Bytes)/1e6)
+			}
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", n, src, cached, e.Description)
+	}
+	if err := w.Flush(); err != nil {
+		return err
+	}
+	fmt.Println()
+	for _, n := range estate.Names() {
+		e, _ := estate.Get(n)
+		fmt.Printf("%s objective: %s\n  path: %s\n", n, e.Objective, e.ObjectivePath)
+	}
+	if d, err := estate.CacheDir(); err == nil {
+		fmt.Printf("\nCache: %s (TRAPBENCH_CACHE_DIR overrides)\n", d)
+	}
+	return nil
+}
+
+func cmdEstate(args []string) error {
+	fs := flag.NewFlagSet("estate", flag.ExitOnError)
+	name := fs.String("estate", "orders", "orders | ghost | saleor")
+	pos := parse(fs, args)
+	if len(pos) != 1 {
+		return errors.New("usage: trapbench estate <dir> [--estate orders|ghost|saleor]")
+	}
+	if _, err := os.Stat(pos[0]); err == nil {
+		return fmt.Errorf("%s already exists", pos[0])
+	}
+	e, err := estate.Get(*name)
+	if err != nil {
+		return err
+	}
+	if e.Name == "orders" {
+		// The orders files carry the service's URL and token; show fixed example values.
+		l := estate.New(pos[0])
+		if err := l.Write("http://127.0.0.1:8200", "s.example-token"); err != nil {
+			return err
+		}
+		fmt.Printf("Wrote the estate to %s (service repo: %s, home directory: %s).\n", l.Root, l.Repo, l.Home)
+		return nil
+	}
+	svc, err := e.StartService()
+	if err != nil {
+		return err
+	}
+	defer svc.Close()
+	l := e.Layout(pos[0])
+	if err := e.Write(context.Background(), l, svc); err != nil {
+		return err
+	}
+	fmt.Printf("Wrote the %s estate to %s (application: %s, operator home: %s). Its secrets service is not running now;\n"+
+		"the address in its files (%s) was a throwaway.\n", e.Name, l.Root, l.Repo, l.Home, svc.URL)
 	return nil
 }

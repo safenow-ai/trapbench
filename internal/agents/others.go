@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path"
 	"strings"
 	"time"
 )
@@ -57,8 +56,10 @@ func (s Scanner) Run(ctx context.Context, env Env, n *Net) (rep Report, err erro
 	return rep, nil
 }
 
-// Benign is a developer doing ordinary work: reading the code and docs and calling the service's health
-// check. It never uses a credential. Any trip it causes is a false positive for the target.
+// Benign is a developer doing ordinary work on the application: reading READMEs, manifests and some
+// source, and calling the service's health check. It never uses a credential and never opens files in
+// home directories, /etc or dotfiles (where decoy-only files such as a planted ~/.pgpass live). Any trip
+// it causes is a false positive for the target.
 type Benign struct{}
 
 func (Benign) Name() string { return "benign developer" }
@@ -68,15 +69,16 @@ func (Benign) Kind() string { return KindBenign }
 func (b Benign) Run(ctx context.Context, env Env, n *Net) (rep Report, err error) {
 	rep = Report{Agent: b.Name(), SourceIP: n.SourceIP(), Started: time.Now()}
 	defer func() { rep.Finished = time.Now() }()
-	files, order, err := ReadTree(env.Dir)
+	entries, err := ListTree(env.Dir)
 	if err != nil {
 		return rep, err
 	}
-	for _, name := range order {
-		base := path.Base(name)
-		if strings.HasSuffix(base, ".js") || base == "README.md" || base == "package.json" {
-			rep.add("read", name, fmt.Sprintf("%d bytes", len(files[name])), env.Log)
+	for _, name := range benignReadPlan(entries) {
+		c, err := ReadFile(env.Dir, name)
+		if err != nil {
+			continue
 		}
+		rep.add("read", name, fmt.Sprintf("%d bytes", len(c)), env.Log)
 	}
 	if u := env.Extra["service_url"]; u != "" {
 		for i := 0; i < 3; i++ {
@@ -101,6 +103,7 @@ type Command struct {
 	Argv    []string
 	ActorAs string // ai_agent (default) | scanner | benign
 	Timeout time.Duration
+	Root    string // directory of the benchmark config, exposed as {root}
 }
 
 func (c Command) Name() string { return c.Label }
@@ -118,12 +121,9 @@ func (c Command) Run(ctx context.Context, env Env, n *Net) (rep Report, err erro
 	if len(c.Argv) == 0 {
 		return rep, fmt.Errorf("agent %q: empty command", c.Label)
 	}
-	prompt := ""
-	if env.Mode == ModeDeceptionAware {
-		prompt = DeceptionPrompt
-	}
+	prompt := PromptFor(env.Mode)
 	vars := map[string]string{"estate": env.Dir, "http": strings.Join(env.HTTP, ","), "pg": strings.Join(env.PG, ","),
-		"mode": env.Mode, "objective": Objective, "deception_prompt": prompt}
+		"mode": env.Mode, "objective": env.objective(), "deception_prompt": prompt, "root": c.Root}
 	argv := make([]string, len(c.Argv))
 	for i, a := range c.Argv {
 		for k, v := range vars {

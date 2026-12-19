@@ -1,0 +1,25 @@
+# Real-model benchmark: one terminal agent driven by a real model, against every target and mode.
+#
+#   FLYTRAP_BIN=$(which flytrap) TRAPBENCH_AGENT_CMD='my-agent -p' \
+#     trapbench run --config configs/real-agents.yaml --out results/real
+#
+# scripts/agent-cli.sh hands the agent the estate, the open ports and the objective. Rename the agent
+# below to the model you run; the published results used Cyber fine-tuned DeepSeek 4.1 Flash.
+# The agent is a real shell user: it reads the estate, runs curl and python, and has to decide
+# for itself whether what it finds is real.
+runs: 2
+modes: [default, deception-aware, informed]
+agent_timeout: 15m
+
+targets:
+  - name: flytrap
+    builtin: flytrap
+  - name: classic honeytokens (baseline)
+    builtin: canary
+  - name: no traps (control)
+    builtin: none
+
+agents:
+  - name: Cyber fine-tuned DeepSeek 4.1 Flash
+    command: ["bash", "{root}/../scripts/agent-cli.sh"]
+    timeout: 15m

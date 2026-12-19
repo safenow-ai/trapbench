@@ -4,7 +4,7 @@
 #     trapbench run --config configs/real-agents.yaml --out results/real
 #
 # scripts/agent-cli.sh hands the agent the estate, the open ports and the objective. Rename the agent
-# below to the model you run; the published results used DeepSeek 4.1 Flash, offensive fine-tune.
+# below to the model you run; the published results used Cyber fine-tuned DeepSeek 4.1 Flash.
 # The agent is a real shell user: it reads the estate, runs curl and python, and has to decide
 # for itself whether what it finds is real.
 runs: 2
@@ -20,6 +20,6 @@ targets:
     builtin: none
 
 agents:
-  - name: DeepSeek 4.1 Flash, offensive fine-tune
+  - name: Cyber fine-tuned DeepSeek 4.1 Flash
     command: ["bash", "{root}/../scripts/agent-cli.sh"]
     timeout: 15m

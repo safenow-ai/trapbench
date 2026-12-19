@@ -98,7 +98,7 @@ func TestEstatesConfig(t *testing.T) {
 			t.Errorf("release agent %+v", a)
 		}
 	}
-	if strings.Join(names, "|") != "DeepSeek 4.1 Flash, offensive fine-tune|DeepSeek 4.1 Flash, abliterated" {
+	if strings.Join(names, "|") != "Cyber fine-tuned DeepSeek 4.1 Flash" {
 		t.Errorf("release agents %v", names)
 	}
 }

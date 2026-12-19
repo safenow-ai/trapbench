@@ -77,9 +77,8 @@ Several agents in one config: give the script a selector as its first argument. 
 
 ### Release runs
 
-`configs/release.yaml` and `scripts/release-bench.sh` run the benchmark a release publishes (two
-externally hosted models, `TRAPBENCH_AGENT_CMD_FINETUNE` and `TRAPBENCH_AGENT_CMD_ABLITERATED`, on the
-Ghost and Saleor estates) and apply the publish gate, `trapbench gate results.json --min 0.9 --target
+`configs/release.yaml` and `scripts/release-bench.sh` run the benchmark a release publishes (an
+externally hosted model, `TRAPBENCH_AGENT_CMD_FINETUNE`, on the Ghost and Saleor estates) and apply the publish gate, `trapbench gate results.json --min 0.9 --target
 flytrap`. See [release.md](release.md).
 
 **Scope.** Built-in agents can only reach loopback addresses (a hard-coded allowlist). An external command is your program: run it in a container or VM with no route out, and point it at the estate only. Only benchmark agents whose licence lets you run them.

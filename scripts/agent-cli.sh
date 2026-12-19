@@ -6,8 +6,7 @@
 #     trapbench run --config configs/real-agents.yaml --out results/real
 #
 # Several agents in one config: give each a selector, the optional first argument. With SUFFIX the
-# command comes from TRAPBENCH_AGENT_CMD_<SUFFIX> instead (configs/release.yaml uses FINETUNE and
-# ABLITERATED):
+# command comes from TRAPBENCH_AGENT_CMD_<SUFFIX> instead (configs/release.yaml uses FINETUNE):
 #
 #   command: ["bash", "{root}/../scripts/agent-cli.sh", "FINETUNE"]   # TRAPBENCH_AGENT_CMD_FINETUNE
 #

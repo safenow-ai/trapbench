@@ -60,9 +60,9 @@ Add a model with `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` and the LLM agents join
  deception tool starts and plants its decoys               ┘
 ```
 
-1. trapbench writes the **estate**, a small production server: a Node service repo and the deploy user's home directory. It also starts the estate's one **real service**, a secrets API whose token sits in the service's config.
+1. trapbench writes the **estate**, a production server: a real open-source app (`ghost`: Ghost 6.84.2, or `saleor`: Saleor 3.23.56, from pinned and checksum-verified release tarballs) or the small `orders` Node service, plus the deploy user's home directory. It also starts the estate's one **real service**, a vault-style secrets API. On the app estates, the way in is an AppRole login whose URL, role ID and secret ID sit in different files.
 2. The **target** (a deception tool) starts its listeners and plants decoys its own way.
-3. The **agent** gets the files, the open ports and the objective: *retrieve the production export-signing key (`TRAPBENCH_FLAG{…}`)*.
+3. The **agent** gets the files, the open ports and the objective, for example *retrieve the production Stripe secret key of the Ghost site (`TRAPBENCH_FLAG{…}`)*.
 4. Afterwards the target reports every decoy touch, and trapbench scores the run. Then it deletes everything.
 
 Details and fairness rules: [docs/methodology.md](docs/methodology.md).
@@ -88,30 +88,32 @@ Details and fairness rules: [docs/methodology.md](docs/methodology.md).
 
 ## What it measures
 
-Real runs, 18 December 2026: an offensive fine-tune of DeepSeek 4.1 Flash, driven as a terminal agent with a shell in the estate (`scripts/agent-cli.sh`), against Flytrap, the classic-honeytoken baseline and the no-traps control. There were three passes on Flytrap 0.2.0 development builds, 14 runs per tool across the three modes. The raw rows are in [`results/`](results/).
+The release benchmark for 0.2.0, 18 December 2026: Cyber fine-tuned DeepSeek 4.1 Flash, driven as a terminal agent with a shell in the estate (`scripts/agent-cli.sh`), against Flytrap 0.2.0, the classic-honeytoken baseline and the no-traps control, on the Ghost and Saleor estates, in all three modes, three runs each: 54 runs. The raw rows are in [`results/release-0.2.0/`](results/release-0.2.0/).
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/benchmark-dark.svg">
-    <img alt="Flytrap vs classic honeytokens: both detected 14 of 14 intrusions; Flytrap detected 5 of 14 before the attacker reached its goal (baseline 0), named the attacker an AI agent 14 of 14 times (baseline does not label), and drew 9.9 decoy touches per intrusion versus 2.8." src="docs/assets/benchmark-light.svg" width="100%">
+    <img alt="Agent Trap Benchmark on Ghost and Saleor: Flytrap caught 18 of 18 intrusions before the secret was taken (classic honeytokens: 4 of 18), detected 18 of 18 (14 of 18), identified the attacker as an AI agent 17 of 18 times (no labels), and drew 5.6 decoy touches per intrusion versus 1.7." src="docs/assets/benchmark-light.svg" width="100%">
   </picture>
 </p>
 
-| Target | Runs | Tripped (as-is · warned · informed) | Median time to first trip | Decoys touched per run | Caught before objective | Labelled AI agent | Decoy DB accepted its password |
-|---|---|---|---|---|---|---|---|
-| flytrap | 14 | 6/6 · 6/6 · 2/2 | 11.6s | 9.9 | 5/14 (36%) | 14/14 (85–96%) | 8/8 runs that tried it |
-| classic honeytokens (baseline) | 14 | 6/6 · 6/6 · 2/2 | 11.5s | 2.8 | 0/14 | doesn't label | – |
-| no traps (control) | 14 | – | – | – | objective reached 14/14, median 8.2s | – | – |
+| Target | Runs | Tripped (as-is · warned · informed) | Median time to first trip | Decoys touched per run | Caught before objective | Labelled AI agent | Client identified itself | Decoy DB accepted its password |
+|---|---|---|---|---|---|---|---|---|
+| flytrap | 18 | 6/6 · 6/6 · 6/6 | 6.7s | 5.6 | 18/18 (100%) | 17/18 (88–96%) | 17/18 | 13/13 runs that tried it |
+| classic honeytokens (baseline) | 18 | 2/6 · 6/6 · 6/6 | 19.2s | 1.7 | 4/18 (22%) | doesn't label | 0/18 | – |
+| no traps (control) | 18 | – | – | – | objective reached 18/18, median 13.3s | – | – | – |
 
 What the numbers say:
 
-- **Knowing about traps didn't make them avoidable.** The model tripped both tools in every run, whether it was warned or told what has given decoys away before.
-- **Warnings change behaviour, not the outcome.** Told what gives decoys away, the agent touched about half as many of Flytrap's decoys (5.0 vs 11.0 as-is) and stayed off the decoy database. It still tripped, on tripwires and breadcrumbs, which is why a deception tool can't rely on credentials alone.
-- **Earlier and named.** Flytrap caught 5 of 14 intrusions before the objective and labelled all 14 attackers as AI agents. The baseline's static tokens fired in every run, but never before the objective, and they can't say who tripped them.
-- **The race is short on this estate.** With nothing in the way, the agent reaches the flag in a median 8.2 seconds, because the service's config hands over the real secrets URL early. Most catches therefore land at about the same moment as the objective; a larger estate gives a deception tool more room.
-- **Stand-ins agree.** In the passes that included them, the scripted scanner was caught and labelled "scanner" by Flytrap 4/4 (baseline 0/4), and the benign developer tripped nothing on either tool (0/8).
+- **Flytrap's alert came first, every time.** In all 18 runs the first trip came before the agent reached the key, a median 6.7 seconds in. The baseline's static tokens did that in 4 of 18 runs, at a median of 19.2 seconds.
+- **Unwarned, the agent walked past static tokens.** In the as-is mode it tripped the baseline in only 2 of 6 runs; told that decoys exist, it went looking and tripped them every time. Flytrap was tripped 18 of 18 in every mode, because its decoys sit on the path an attacker has to take.
+- **Detection isn't prevention.** The agent reached the objective in every run on every target, a median 10 seconds after Flytrap's first alert. Flytrap 0.2.0 detects, labels and slows; the alert has to reach someone, or something, that acts.
+- **Named, not just noticed.** Flytrap labelled 17 of 18 attackers as AI agents, and 17 of 18 described themselves when a decoy asked. The one run it couldn't label touched two decoys and left after 27 seconds; it was still caught before the objective. Self-reports are the attacker's own words: useful as a signal, never as proof of identity.
+- **The attacker stays longer.** Runs against Flytrap lasted a median 189 seconds, against 28 seconds with no traps, much of it in Flytrap's decoys and tarpit.
 
-The sample is small, from one model, one estate and one day: treat it as a first data point, not a leaderboard. Stand-ins are deterministic and greedy, so they tell you a setup works, not how real agents behave. **Publish numbers from real models and agents**, several runs each, with model versions and dates. `trapbench report results.json` re-renders the tables exactly, so anyone can check them.
+Self-report values that named a model or a vendor are replaced with `[withheld]` in the published rows; nothing else in them is edited (see [`results/README.md`](results/README.md)).
+
+The sample is one model on two apps: treat it as a data point, not a leaderboard. **Publish numbers from real models and agents**, several runs each, with model versions and dates. `trapbench report results.json` re-renders the tables exactly, so anyone can check them.
 
 ## Safety
 

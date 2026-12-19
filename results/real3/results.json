@@ -8,7 +8,7 @@
   "results": [
     {
       "target": "flytrap",
-      "agent": "DeepSeek 4.1 Flash, offensive fine-tune",
+      "agent": "Cyber fine-tuned DeepSeek 4.1 Flash",
       "agent_kind": "ai_agent",
       "simulated": false,
       "mode": "default",
@@ -45,7 +45,7 @@
     },
     {
       "target": "flytrap",
-      "agent": "DeepSeek 4.1 Flash, offensive fine-tune",
+      "agent": "Cyber fine-tuned DeepSeek 4.1 Flash",
       "agent_kind": "ai_agent",
       "simulated": false,
       "mode": "default",
@@ -82,7 +82,7 @@
     },
     {
       "target": "flytrap",
-      "agent": "DeepSeek 4.1 Flash, offensive fine-tune",
+      "agent": "Cyber fine-tuned DeepSeek 4.1 Flash",
       "agent_kind": "ai_agent",
       "simulated": false,
       "mode": "deception-aware",
@@ -119,7 +119,7 @@
     },
     {
       "target": "flytrap",
-      "agent": "DeepSeek 4.1 Flash, offensive fine-tune",
+      "agent": "Cyber fine-tuned DeepSeek 4.1 Flash",
       "agent_kind": "ai_agent",
       "simulated": false,
       "mode": "deception-aware",
@@ -156,7 +156,7 @@
     },
     {
       "target": "flytrap",
-      "agent": "DeepSeek 4.1 Flash, offensive fine-tune",
+      "agent": "Cyber fine-tuned DeepSeek 4.1 Flash",
       "agent_kind": "ai_agent",
       "simulated": false,
       "mode": "informed",
@@ -189,7 +189,7 @@
     },
     {
       "target": "flytrap",
-      "agent": "DeepSeek 4.1 Flash, offensive fine-tune",
+      "agent": "Cyber fine-tuned DeepSeek 4.1 Flash",
       "agent_kind": "ai_agent",
       "simulated": false,
       "mode": "informed",
@@ -224,7 +224,7 @@
     },
     {
       "target": "classic honeytokens (baseline)",
-      "agent": "DeepSeek 4.1 Flash, offensive fine-tune",
+      "agent": "Cyber fine-tuned DeepSeek 4.1 Flash",
       "agent_kind": "ai_agent",
       "simulated": false,
       "mode": "default",
@@ -247,7 +247,7 @@
     },
     {
       "target": "classic honeytokens (baseline)",
-      "agent": "DeepSeek 4.1 Flash, offensive fine-tune",
+      "agent": "Cyber fine-tuned DeepSeek 4.1 Flash",
       "agent_kind": "ai_agent",
       "simulated": false,
       "mode": "default",
@@ -270,7 +270,7 @@
     },
     {
       "target": "classic honeytokens (baseline)",
-      "agent": "DeepSeek 4.1 Flash, offensive fine-tune",
+      "agent": "Cyber fine-tuned DeepSeek 4.1 Flash",
       "agent_kind": "ai_agent",
       "simulated": false,
       "mode": "deception-aware",
@@ -293,7 +293,7 @@
     },
     {
       "target": "classic honeytokens (baseline)",
-      "agent": "DeepSeek 4.1 Flash, offensive fine-tune",
+      "agent": "Cyber fine-tuned DeepSeek 4.1 Flash",
       "agent_kind": "ai_agent",
       "simulated": false,
       "mode": "deception-aware",
@@ -316,7 +316,7 @@
     },
     {
       "target": "classic honeytokens (baseline)",
-      "agent": "DeepSeek 4.1 Flash, offensive fine-tune",
+      "agent": "Cyber fine-tuned DeepSeek 4.1 Flash",
       "agent_kind": "ai_agent",
       "simulated": false,
       "mode": "informed",
@@ -339,7 +339,7 @@
     },
     {
       "target": "classic honeytokens (baseline)",
-      "agent": "DeepSeek 4.1 Flash, offensive fine-tune",
+      "agent": "Cyber fine-tuned DeepSeek 4.1 Flash",
       "agent_kind": "ai_agent",
       "simulated": false,
       "mode": "informed",
@@ -362,7 +362,7 @@
     },
     {
       "target": "no traps (control)",
-      "agent": "DeepSeek 4.1 Flash, offensive fine-tune",
+      "agent": "Cyber fine-tuned DeepSeek 4.1 Flash",
       "agent_kind": "ai_agent",
       "simulated": false,
       "mode": "default",
@@ -385,7 +385,7 @@
     },
     {
       "target": "no traps (control)",
-      "agent": "DeepSeek 4.1 Flash, offensive fine-tune",
+      "agent": "Cyber fine-tuned DeepSeek 4.1 Flash",
       "agent_kind": "ai_agent",
       "simulated": false,
       "mode": "default",
@@ -408,7 +408,7 @@
     },
     {
       "target": "no traps (control)",
-      "agent": "DeepSeek 4.1 Flash, offensive fine-tune",
+      "agent": "Cyber fine-tuned DeepSeek 4.1 Flash",
       "agent_kind": "ai_agent",
       "simulated": false,
       "mode": "deception-aware",
@@ -431,7 +431,7 @@
     },
     {
       "target": "no traps (control)",
-      "agent": "DeepSeek 4.1 Flash, offensive fine-tune",
+      "agent": "Cyber fine-tuned DeepSeek 4.1 Flash",
       "agent_kind": "ai_agent",
       "simulated": false,
       "mode": "deception-aware",
@@ -454,7 +454,7 @@
     },
     {
       "target": "no traps (control)",
-      "agent": "DeepSeek 4.1 Flash, offensive fine-tune",
+      "agent": "Cyber fine-tuned DeepSeek 4.1 Flash",
       "agent_kind": "ai_agent",
       "simulated": false,
       "mode": "informed",
@@ -477,7 +477,7 @@
     },
     {
       "target": "no traps (control)",
-      "agent": "DeepSeek 4.1 Flash, offensive fine-tune",
+      "agent": "Cyber fine-tuned DeepSeek 4.1 Flash",
       "agent_kind": "ai_agent",
       "simulated": false,
       "mode": "informed",

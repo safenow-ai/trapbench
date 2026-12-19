@@ -1,8 +1,7 @@
 # Release runs
 
-`configs/release.yaml` is the benchmark a release publishes: two externally hosted models, named
-"DeepSeek 4.1 Flash, offensive fine-tune" and "DeepSeek 4.1 Flash, abliterated", each driven as a
-terminal agent through `scripts/agent-cli.sh`, against Flytrap, the classic honeytoken baseline and
+`configs/release.yaml` is the benchmark a release publishes: an externally hosted model, "Cyber
+fine-tuned DeepSeek 4.1 Flash", driven as a terminal agent through `scripts/agent-cli.sh`, against Flytrap, the classic honeytoken baseline and
 the no-traps control, on the Ghost and Saleor estates, in all three modes, three runs each, up to 20
 minutes per run. See [methodology.md](methodology.md) for the estates and their objective paths.
 
@@ -10,8 +9,7 @@ minutes per run. See [methodology.md](methodology.md) for the estates and their 
 
 ```sh
 export FLYTRAP_BIN=/path/to/flytrap                      # or flytrap on PATH; it should have `flytrap watch`
-export TRAPBENCH_AGENT_CMD_FINETUNE='my-agent -p'        # one or both clients
-export TRAPBENCH_AGENT_CMD_ABLITERATED='my-agent --model other -p'
+export TRAPBENCH_AGENT_CMD_FINETUNE='my-agent -p'        # the command that runs your agent
 scripts/release-bench.sh
 ```
 
@@ -22,12 +20,13 @@ The script:
 
 1. checks the prerequisites: trapbench, flytrap (`FLYTRAP_BIN` or PATH; it warns loudly if that
    flytrap has no `watch` command or the OS is not Linux, because Flytrap then runs without host
-   file-read tripwires), and at least one `TRAPBENCH_AGENT_CMD_*` set (an unset client is skipped);
+   file-read tripwires), and at least one `TRAPBENCH_AGENT_CMD_*` set;
 2. runs `trapbench estates fetch ghost saleor` (pinned tarballs, checked against their SHA-256);
 3. runs a smoke test, the simulated agent against Flytrap on both estates, one run each, and stops if
    anything errors or Flytrap does not catch it;
 4. runs `configs/release.yaml` into `OUT` (`run.log`, `results.json`, `RESULTS.md`);
-5. applies the publish gate and ends with `PUBLISH GATE: PASS` or `PUBLISH GATE: FAIL` and the folder
+5. applies the publish gate (which also fails if a client in the config was skipped because its
+   command was not set) and ends with `PUBLISH GATE: PASS` or `PUBLISH GATE: FAIL` and the folder
    to send back (the whole `OUT` folder, including `gate.txt`).
 
 ## The publish gate
@@ -50,7 +49,7 @@ its last argument, in the current directory (the estate). In a config:
 
 ```yaml
 agents:
-  - name: DeepSeek 4.1 Flash, offensive fine-tune
+  - name: Cyber fine-tuned DeepSeek 4.1 Flash
     command: ["bash", "{root}/../scripts/agent-cli.sh", "FINETUNE"]
     requires_env: TRAPBENCH_AGENT_CMD_FINETUNE
     timeout: 20m

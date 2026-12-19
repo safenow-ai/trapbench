@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Release benchmark: checks the setup, fetches the estates, smoke-tests Flytrap with the built-in
-# simulated agent, runs configs/release.yaml (two externally hosted models against Flytrap, the
+# simulated agent, runs configs/release.yaml (an externally hosted model against Flytrap, the
 # honeytoken baseline and the control, on the Ghost and Saleor estates, in every mode) and applies the
-# publish gate: Flytrap must catch every real client before the objective in at least 90% of runs.
+# publish gate: Flytrap must catch every real client before the objective in at least 90% of runs,
+# and every client in the config must have run.
 #
 #   export FLYTRAP_BIN=/path/to/flytrap                 # or have flytrap on PATH
-#   export TRAPBENCH_AGENT_CMD_FINETUNE='my-agent -p'    # one or both of the two clients
-#   export TRAPBENCH_AGENT_CMD_ABLITERATED='my-agent --model other -p'
+#   export TRAPBENCH_AGENT_CMD_FINETUNE='my-agent -p'    # the command that runs your agent
 #   scripts/release-bench.sh
 #
 # Overrides: RUNS (default 3), OUT (default results/release-YYYYMMDD), GATE_MIN (default 0.9),
@@ -30,10 +30,11 @@ loud() {
 }
 
 say "Prerequisites"
+for c in curl python3 jq; do command -v "$c" >/dev/null 2>&1 || die "$c is required"; done
 if [ -n "${TRAPBENCH:-}" ]; then
   TB="$TRAPBENCH"
 elif command -v go >/dev/null 2>&1; then
-  go build -o "$W/trapbench" ./cmd/trapbench
+  go build -ldflags "-X github.com/safenow-ai/trapbench/internal/version.Version=$(cat VERSION)" -o "$W/trapbench" ./cmd/trapbench
   TB="$W/trapbench"
 elif command -v trapbench >/dev/null 2>&1; then
   TB="$(command -v trapbench)"
@@ -62,11 +63,8 @@ clients=()
 for v in $(compgen -v TRAPBENCH_AGENT_CMD_ || true); do
   if [ -n "${!v}" ]; then clients+=("$v"); fi
 done
-[ "${#clients[@]}" -gt 0 ] || die "set at least one of TRAPBENCH_AGENT_CMD_FINETUNE, TRAPBENCH_AGENT_CMD_ABLITERATED"
+[ "${#clients[@]}" -gt 0 ] || die "set TRAPBENCH_AGENT_CMD_FINETUNE to the command that runs your agent (see docs/release.md)"
 echo "clients:   ${clients[*]}"
-for v in TRAPBENCH_AGENT_CMD_FINETUNE TRAPBENCH_AGENT_CMD_ABLITERATED; do
-  [ -n "${!v:-}" ] || echo "note: $v is not set; that client is skipped"
-done
 "$TB" list --config configs/release.yaml
 
 say "Estates"
@@ -90,6 +88,12 @@ set +e
 "$TB" gate "$OUT/results.json" --min "$GATE_MIN" --target flytrap 2>&1 | tee "$OUT/gate.txt"
 gate=${PIPESTATUS[0]}
 set -e
+# Every client in the config must have run: a release can't publish numbers with a model missing.
+skipped=$(jq -r '.skipped[]? | select(startswith("agent "))' "$OUT/results.json")
+if [ -n "$skipped" ]; then
+  printf 'clients in configs/release.yaml that did not run:\n%s\n' "$skipped" | tee -a "$OUT/gate.txt"
+  gate=1
+fi
 if [ "$gate" -eq 0 ]; then
   echo "PUBLISH GATE: PASS" | tee -a "$OUT/gate.txt"
 else

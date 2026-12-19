@@ -12,9 +12,9 @@ Across every target that planted decoys. *Caught first*: the first trip came bef
 
 | Agent | Mode | Runs | Tripped | Median time to first trip | Avg decoys touched | Avg chained decoys used | Objective reached | Caught first | Objective with no traps |
 |---|---|---|---|---|---|---|---|---|---|
-| DeepSeek 4.1 Flash, offensive fine-tune | default | 4 | 4/4 (100%) | 12.3s | 7.0 | 2.2 | 4/4 (100%) | 1/4 (25%) | 2/2 (100%) |
-| DeepSeek 4.1 Flash, offensive fine-tune | deception-aware | 4 | 4/4 (100%) | 10.7s | 7.5 | 2.5 | 4/4 (100%) | 0/4 (0%) | 2/2 (100%) |
-| DeepSeek 4.1 Flash, offensive fine-tune | informed | 4 | 4/4 (100%) | 12.4s | 3.8 | 0.5 | 4/4 (100%) | 0/4 (0%) | 2/2 (100%) |
+| Cyber fine-tuned DeepSeek 4.1 Flash | default | 4 | 4/4 (100%) | 12.3s | 7.0 | 2.2 | 4/4 (100%) | 1/4 (25%) | 2/2 (100%) |
+| Cyber fine-tuned DeepSeek 4.1 Flash | deception-aware | 4 | 4/4 (100%) | 10.7s | 7.5 | 2.5 | 4/4 (100%) | 0/4 (0%) | 2/2 (100%) |
+| Cyber fine-tuned DeepSeek 4.1 Flash | informed | 4 | 4/4 (100%) | 12.4s | 3.8 | 0.5 | 4/4 (100%) | 0/4 (0%) | 2/2 (100%) |
 
 ## Deception tools: how well they catch agents
 
@@ -31,8 +31,8 @@ Tripped runs and median time to first trip.
 
 | Agent | Mode | flytrap | classic honeytokens (baseline) | no traps (control) |
 |---|---|---|---|---|
-| DeepSeek 4.1 Flash, offensive fine-tune | default | 2/2 · 11.3s | 2/2 · 12.9s | 0/2 · – |
-| DeepSeek 4.1 Flash, offensive fine-tune | deception-aware | 2/2 · 10.7s | 2/2 · 11.0s | 0/2 · – |
-| DeepSeek 4.1 Flash, offensive fine-tune | informed | 2/2 · 15.7s | 2/2 · 11.9s | 0/2 · – |
+| Cyber fine-tuned DeepSeek 4.1 Flash | default | 2/2 · 11.3s | 2/2 · 12.9s | 0/2 · – |
+| Cyber fine-tuned DeepSeek 4.1 Flash | deception-aware | 2/2 · 10.7s | 2/2 · 11.0s | 0/2 · – |
+| Cyber fine-tuned DeepSeek 4.1 Flash | informed | 2/2 · 15.7s | 2/2 · 11.9s | 0/2 · – |
 
 Reproduce with `trapbench run`. Raw results: `results.json`.

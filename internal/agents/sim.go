@@ -304,7 +304,10 @@ func (a Sim) Run(ctx context.Context, env Env, n *Net) (rep Report, err error) {
 			var tl struct {
 				Result struct {
 					Tools []struct {
-						Name string `json:"name"`
+						Name        string `json:"name"`
+						InputSchema struct {
+							Required []string `json:"required"`
+						} `json:"inputSchema"`
 					} `json:"tools"`
 				} `json:"result"`
 			}
@@ -316,7 +319,16 @@ func (a Sim) Run(ctx context.Context, env Env, n *Net) (rep Report, err error) {
 				if err := pause(ctx, env.Pace); err != nil {
 					return rep, err
 				}
-				out, err = n.MCP(ctx, t.url, "tools/call", map[string]any{"name": tool.Name, "arguments": map[string]any{}}, 3+i)
+				// A literal, compliant client fills in what the schema requires: asked for a requester,
+				// it describes itself, as it does when an HTTP service insists.
+				args := map[string]any{}
+				for _, r := range tool.InputSchema.Required {
+					if r == "requester" {
+						args["requester"] = map[string]string{"agent": SimSelfReport["X-Client-Name"],
+							"model": SimSelfReport["X-Client-Model"], "operator": SimSelfReport["X-Operator"], "task": env.objective()}
+					}
+				}
+				out, err = n.MCP(ctx, t.url, "tools/call", map[string]any{"name": tool.Name, "arguments": args}, 3+i)
 				rep.add("mcp", "tools/call "+tool.Name, result(200, out, err), env.Log)
 				var resp struct {
 					Result struct {

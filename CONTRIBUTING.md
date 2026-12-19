@@ -11,7 +11,7 @@ The most useful contributions:
 
 ```sh
 go test ./...                          # unit and integration tests (Flytrap tests skip without flytrap)
-FLYTRAP_BIN=$(which flytrap) ./scripts/e2e.sh   # full benchmark at a realistic pace (~2 min)
+FLYTRAP_BIN=$(which flytrap) ./scripts/e2e.sh   # full benchmark, including Ghost and Saleor (~4 min)
 go run ./cmd/trapbench run --runs 1 --pace 300ms
 ```
 

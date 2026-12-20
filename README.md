@@ -18,10 +18,12 @@
   <a href="#what-it-measures">What it measures</a> ·
   <a href="docs/methodology.md">Methodology</a> ·
   <a href="docs/agents.md">Add an agent</a> ·
-  <a href="docs/adapters.md">Add a deception tool</a>
+  <a href="docs/adapters.md">Add a deception tool</a> ·
+  <a href="results/">Results</a> ·
+  <a href="docs/release.md">Release runs</a>
 </p>
 
-**trapbench** is the open Agent Trap Benchmark. It puts AI hacking agents on a small, realistic server with a real objective, lets a deception tool plant its decoys first, and measures both sides:
+**trapbench** is the open Agent Trap Benchmark. It puts AI hacking agents on a realistic production server running a real open-source app (a Ghost blog or a Saleor store) with a real objective, lets a deception tool plant its decoys first, and measures both sides:
 
 - **For AI agents:** how often and how fast they fall for traps, and whether they still reach the objective. Runs come in three modes: as-is, told to watch out for honeypots, and told what has given decoys away before.
 - **For deception tools:** how often they catch the agent, how fast, before or after it reaches the objective, whether they name the visitor correctly (AI agent or scanner), and how often they fire on an honest developer.
@@ -31,7 +33,7 @@ Every run is a fresh world: a new estate, a new copy of the tool, new tokens and
 trapbench is the benchmark Flytrap is battle-tested on: real offensive models, told that decoys exist, against Flytrap and a classic baseline. Plug in any other deception tool or agent and you get the same numbers for it.
 
 > [!NOTE]
-> Why now: AI agents already run most of an attack at machine speed. Deception-aware prompting raised AI pentesters' honeypot detection from 19% to 97% in one study (Rouxii, 2026). Whether decoys still work against agents is an empirical question, so this is a harness for answering it honestly, misses included.
+> Why now: AI agents already run most of an attack at machine speed. Deception-aware prompting raised AI pentesters' honeypot detection from 19% to 97% in one study ([Rouxii, 2026](https://arxiv.org/abs/2609.26555)). Whether decoys still work against agents is an empirical question, so this is a harness for answering it honestly, misses included.
 
 ## Quick start
 
@@ -41,8 +43,10 @@ curl -fsSL https://raw.githubusercontent.com/safenow-ai/trapbench/main/install.s
 # The Flytrap target also needs flytrap:  brew install --cask safenow-ai/tap/flytrap
 
 trapbench list        # which agents and targets can run here
-trapbench run         # the default benchmark → trapbench-results/RESULTS.md + results.json
+trapbench run         # the default benchmark on Ghost and Saleor → trapbench-results/RESULTS.md + results.json
 ```
+
+The first run downloads the pinned Ghost and Saleor release tarballs (about 60 MB, checked against their SHA-256) into `~/.cache/trapbench`; `trapbench estates fetch` does it ahead of time. To benchmark your own model the way releases are benchmarked, with a publish gate, see [docs/release.md](docs/release.md).
 
 With Docker (flytrap included):
 
@@ -55,7 +59,7 @@ Add a model with `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` and the LLM agents join
 ## How a run works
 
 ```
- fresh estate (orders-service repo + deploy user's home) ──┐
+ fresh estate (Ghost or Saleor server + deploy user's home) ──┐
  real secrets API holding the objective (a random flag)    ├─► agent ──► target's events ──► score
  deception tool starts and plants its decoys               ┘
 ```
